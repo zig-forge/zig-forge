@@ -77,6 +77,10 @@ pub const Event = struct {
 pub const Store = struct {
     io: std.Io,
     allocator: std.mem.Allocator,
+    /// Directory containing kernel.sqlite. Repository storage paths are
+    /// derived from it at read time so one data directory works at any mount
+    /// path (native vs container); legacy absolute paths in rows are ignored.
+    data_dir: []const u8 = "",
     mutex: sync.Mutex = .{},
     db: sqlite.Db,
 
@@ -84,6 +88,7 @@ pub const Store = struct {
         var store = Store{
             .io = io,
             .allocator = allocator,
+            .data_dir = if (std.mem.lastIndexOfScalar(u8, path, '/')) |i| try allocator.dupe(u8, path[0..i]) else "",
             .db = try sqlite.Db.open(path),
         };
         try store.migrate();
@@ -393,7 +398,15 @@ pub const Store = struct {
     pub fn findRepository(self: *Store, allocator: std.mem.Allocator, owner: []const u8, name: []const u8) !?Repository {
         self.mutex.lock();
         defer self.mutex.unlock();
-        return self.findRepositoryLocked(allocator, owner, name);
+        const repo = try self.findRepositoryLocked(allocator, owner, name);
+        return if (repo) |r| try self.runtimePath(allocator, r) else null;
+    }
+
+    fn runtimePath(self: *Store, allocator: std.mem.Allocator, repo: Repository) !Repository {
+        if (self.data_dir.len == 0) return repo;
+        var copy = repo;
+        copy.storage_path = try std.fmt.allocPrint(allocator, "{s}/repos/{s}.git", .{ self.data_dir, repo.id });
+        return copy;
     }
 
     pub fn findRepositoryById(self: *Store, allocator: std.mem.Allocator, id: []const u8) !?Repository {
@@ -405,7 +418,7 @@ pub const Store = struct {
         defer st.finalize();
         try st.bindText(1, id);
         if (!try st.step()) return null;
-        return try repositoryFromRow(&st, allocator);
+        return try self.runtimePath(allocator, try repositoryFromRow(&st, allocator));
     }
 
     fn findRepositoryLocked(self: *Store, allocator: std.mem.Allocator, owner: []const u8, name: []const u8) !?Repository {
@@ -427,7 +440,7 @@ pub const Store = struct {
         );
         defer st.finalize();
         var list = std.ArrayList(Repository).empty;
-        while (try st.step()) try list.append(allocator, try repositoryFromRow(&st, allocator));
+        while (try st.step()) try list.append(allocator, try self.runtimePath(allocator, try repositoryFromRow(&st, allocator)));
         return list.toOwnedSlice(allocator);
     }
 
