@@ -1,0 +1,108 @@
+/* ZigForge design tokens and the single Web Awesome styling bridge.
+ *
+ * Contract: components consume --zf-* only. --wa-* mappings exist solely in
+ * this file (docs/UI_STYLE_GUIDE.md §2, §4). Tokens are versioned with the UI.
+ */
+
+:root {
+  /* Color: light theme (neutral canvas, white surface, blue accent) */
+  --zf-color-canvas: #f6f7f9;
+  --zf-color-surface: #ffffff;
+  --zf-color-surface-subtle: #eef0f3;
+  --zf-color-border: #d0d7de;
+  --zf-color-border-strong: #afb8c1;
+  --zf-color-text: #1f2328;
+  --zf-color-text-muted: #59636e;
+  --zf-color-accent: #0969da;
+  --zf-color-accent-text: #ffffff;
+  --zf-color-success: #1a7f37;
+  --zf-color-warning: #9a6700;
+  --zf-color-danger: #cf222e;
+  --zf-color-merged: #8250df;
+  --zf-color-focus: #0969da;
+
+  /* Spacing scale (4 px base) */
+  --zf-space-1: 0.25rem;
+  --zf-space-2: 0.5rem;
+  --zf-space-3: 0.75rem;
+  --zf-space-4: 1rem;
+  --zf-space-5: 1.5rem;
+  --zf-space-6: 2rem;
+
+  /* Typography */
+  --zf-font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --zf-font-mono: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --zf-font-size-sm: 0.8125rem;
+  --zf-font-size-base: 0.875rem;
+  --zf-font-size-lg: 1rem;
+  --zf-font-size-xl: 1.25rem;
+  --zf-line-height: 1.5;
+
+  /* Shape and elevation */
+  --zf-radius-sm: 3px;
+  --zf-radius-md: 6px;
+  --zf-border-width: 1px;
+  --zf-shadow-overlay: 0 4px 16px rgb(31 35 40 / 0.18);
+
+  /* Layout */
+  --zf-content-max: 52rem;
+  --zf-nav-height: 3rem;
+}
+
+:root[data-zf-theme="dark"] {
+  --zf-color-canvas: #161a1f;
+  --zf-color-surface: #1f242b;
+  --zf-color-surface-subtle: #272d35;
+  --zf-color-border: #3b424b;
+  --zf-color-border-strong: #59636e;
+  --zf-color-text: #e6edf3;
+  --zf-color-text-muted: #9aa4ae;
+  --zf-color-accent: #4b9bff;
+  --zf-color-accent-text: #0b1220;
+  --zf-color-success: #3fb950;
+  --zf-color-warning: #d29922;
+  --zf-color-danger: #ff7b72;
+  --zf-color-merged: #ab7df8;
+  --zf-color-focus: #4b9bff;
+  --zf-shadow-overlay: 0 4px 16px rgb(0 0 0 / 0.5);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-zf-theme="light"]) {
+    --zf-color-canvas: #161a1f;
+    --zf-color-surface: #1f242b;
+    --zf-color-surface-subtle: #272d35;
+    --zf-color-border: #3b424b;
+    --zf-color-border-strong: #59636e;
+    --zf-color-text: #e6edf3;
+    --zf-color-text-muted: #9aa4ae;
+    --zf-color-accent: #4b9bff;
+    --zf-color-accent-text: #0b1220;
+    --zf-color-success: #3fb950;
+    --zf-color-warning: #d29922;
+    --zf-color-danger: #ff7b72;
+    --zf-color-merged: #ab7df8;
+    --zf-color-focus: #4b9bff;
+    --zf-shadow-overlay: 0 4px 16px rgb(0 0 0 / 0.5);
+  }
+}
+
+/* Web Awesome bridge. Only documented --wa-* tokens are mapped here; verify
+ * names against the pinned Web Awesome release before extending.
+ */
+:root {
+  --wa-color-brand-50: color-mix(in srgb, var(--zf-color-accent) 10%, var(--zf-color-surface));
+  --wa-color-brand-60: var(--zf-color-accent);
+  --wa-color-text-normal: var(--zf-color-text);
+  --wa-color-text-quiet: var(--zf-color-text-muted);
+  --wa-color-surface-default: var(--zf-color-surface);
+  --wa-color-surface-raised: var(--zf-color-surface);
+  --wa-color-surface-border: var(--zf-color-border);
+  --wa-color-danger-60: var(--zf-color-danger);
+  --wa-color-success-60: var(--zf-color-success);
+  --wa-color-warning-60: var(--zf-color-warning);
+  --wa-border-radius-medium: var(--zf-radius-md);
+  --wa-font-family-body: var(--zf-font-sans);
+  --wa-font-size-medium: var(--zf-font-size-base);
+  --wa-space-medium: var(--zf-space-3);
+}

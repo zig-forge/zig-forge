@@ -224,3 +224,19 @@ Committed the prototype as `43aed4a`, then continued.
   issue_create/issue_assign through MCP persist real issue state. No live
   model client was used.
 - Documented in `docs/mcp.md`, including OpenAI Secure MCP Tunnel setup.
+
+## 2026-12-14 (frontend standard adoption)
+
+- Adopted `docs/UI_STYLE_GUIDE.md` as the authoritative frontend standard and
+  referenced it from the new project `AGENTS.md`.
+- Established `web/` with pinned Web Awesome Core, Lit and TypeScript
+  dependencies, strict `tsconfig`, Vite static-bundle config, the canonical
+  `--zf-*` token set with the single `--wa-*` bridge (`web/src/tokens.css`),
+  a shared SDK surface, and a first Lit/TS component (`zf-status-badge`).
+- Applied the tokens incrementally to the existing server-rendered pages
+  (inline token block mirroring `web/src/tokens.css`; the full static asset
+  pipeline is pending).
+- `npm install` cannot run in this environment: no package registry is
+  reachable, so the TypeScript bundle is not built yet. Source, configuration
+  and the design contract are committed; this is recorded in `web/README.md`.
+- `zig build` and `zig build test` still pass.

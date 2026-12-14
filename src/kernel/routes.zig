@@ -554,12 +554,21 @@ fn page(a: std.mem.Allocator, title: []const u8, body_html: []const u8, principa
     try hu.htmlEscape(&w.writer, title);
     try w.writer.writeAll(
         \\</title><style>
-        \\body{font-family:system-ui,sans-serif;max-width:70rem;margin:2rem auto;padding:0 1rem;color:#17202a}
-        \\nav{border-bottom:1px solid #ccc;padding-bottom:.5rem;margin-bottom:1rem}
-        \\pre{background:#f4f6f8;padding:.75rem;overflow:auto} code{background:#f4f6f8}
-        \\input,textarea,select{display:block;margin:.25rem 0 .75rem} label{font-weight:600}
-        \\article{border-left:3px solid #ccc;padding-left:.75rem;margin:.75rem 0}
-        \\table{border-collapse:collapse} td,th{border:1px solid #ccc;padding:.25rem .5rem}
+        \\/* Shared --zf-* tokens (canonical source: web/src/tokens.css). Applied
+        \\   incrementally to server-rendered pages per docs/UI_STYLE_GUIDE.md. */
+        \\:root{--zf-color-canvas:#f6f7f9;--zf-color-surface:#fff;--zf-color-border:#d0d7de;--zf-color-text:#1f2328;--zf-color-text-muted:#59636e;--zf-color-accent:#0969da;--zf-color-success:#1a7f37;--zf-color-warning:#9a6700;--zf-color-danger:#cf222e;--zf-space-1:.25rem;--zf-space-2:.5rem;--zf-space-3:.75rem;--zf-space-4:1rem;--zf-font-sans:system-ui,-apple-system,"Segoe UI",sans-serif;--zf-font-mono:ui-monospace,Menlo,monospace;--zf-font-size-base:.875rem;--zf-radius-sm:3px;--zf-radius-md:6px}
+        \\@media (prefers-color-scheme:dark){:root{--zf-color-canvas:#161a1f;--zf-color-surface:#1f242b;--zf-color-border:#3b424b;--zf-color-text:#e6edf3;--zf-color-text-muted:#9aa4ae;--zf-color-accent:#4b9bff;--zf-color-success:#3fb950;--zf-color-warning:#d29922;--zf-color-danger:#ff7b72}}
+        \\body{font-family:var(--zf-font-sans);font-size:var(--zf-font-size-base);background:var(--zf-color-canvas);color:var(--zf-color-text);max-width:70rem;margin:var(--zf-space-4) auto;padding:0 var(--zf-space-4)}
+        \\a{color:var(--zf-color-accent)}
+        \\nav{border-bottom:1px solid var(--zf-color-border);padding-bottom:var(--zf-space-2);margin-bottom:var(--zf-space-4)}
+        \\pre{background:var(--zf-color-surface);border:1px solid var(--zf-color-border);border-radius:var(--zf-radius-sm);padding:var(--zf-space-3);overflow:auto;font-family:var(--zf-font-mono)}
+        \\code{background:var(--zf-color-surface);border-radius:var(--zf-radius-sm);padding:0 var(--zf-space-1);font-family:var(--zf-font-mono)}
+        \\input,textarea,select{display:block;margin:var(--zf-space-1) 0 var(--zf-space-3);font:inherit;padding:var(--zf-space-1) var(--zf-space-2);border:1px solid var(--zf-color-border);border-radius:var(--zf-radius-sm);background:var(--zf-color-surface);color:inherit}
+        \\button{font:inherit;padding:var(--zf-space-1) var(--zf-space-3);border:1px solid var(--zf-color-border);border-radius:var(--zf-radius-sm);background:var(--zf-color-surface);color:inherit;cursor:pointer}
+        \\button:hover{border-color:var(--zf-color-accent)}
+        \\label{font-weight:600}
+        \\article{border-left:3px solid var(--zf-color-border);padding-left:var(--zf-space-3);margin:var(--zf-space-3) 0}
+        \\table{border-collapse:collapse}td,th{border:1px solid var(--zf-color-border);padding:var(--zf-space-1) var(--zf-space-2)}
         \\</style></head><body><nav><a href="/repos">Repositories</a>
     );
     if (principal) |p| {
