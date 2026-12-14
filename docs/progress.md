@@ -210,3 +210,17 @@ Committed the prototype as `43aed4a`, then continued.
   merged PR #17; pushed to `admin/zigforge`. Recovery mirror refreshed.
 - Unit tests pass (12). Live execution was NOT performed: no authorization or
   credentials were supplied. Procedure: `docs/live-worker-trial.md`.
+
+## 2026-12-14 (MCP integration)
+
+- Implemented the MCP Streamable HTTP gateway at `POST /mcp`
+  (`src/kernel/mcp.zig`): initialize, ping, tools/list, tools/call,
+  notifications and DELETE. Bearer-token auth via the kernel; every call runs
+  as the authenticated principal and is audited with the calling application.
+- 14 kernel tools for repositories, issues, pull requests and workers, plus
+  dynamic component tools from installed manifests (`mcp_tools`).
+- Verified with curl on a disposable instance: unauthenticated request → 401;
+  initialize returns protocol `2025-06-18`; tools/list returns all 14 tools;
+  issue_create/issue_assign through MCP persist real issue state. No live
+  model client was used.
+- Documented in `docs/mcp.md`, including OpenAI Secure MCP Tunnel setup.

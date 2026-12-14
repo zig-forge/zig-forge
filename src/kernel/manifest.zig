@@ -17,6 +17,13 @@ pub const Protocol = struct {
     minor: u32 = 0,
 };
 
+pub const McpTool = struct {
+    name: []const u8,
+    description: []const u8 = "",
+    /// JSON Schema text for the tool arguments.
+    input_schema: []const u8 = "",
+};
+
 pub const Ui = struct {
     slots: []const []const u8 = &.{},
 };
@@ -35,6 +42,9 @@ pub const Manifest = struct {
     data_schema: u32 = 1,
     description: []const u8 = "",
     ui: ?Ui = null,
+    /// Tools this component contributes to the MCP gateway. Executed by the
+    /// provider through the `mcp.tool.call` method.
+    mcp_tools: []const McpTool = &.{},
 
     pub fn parse(allocator: std.mem.Allocator, bytes: []const u8) !Manifest {
         const manifest = try std.json.parseFromSliceLeaky(Manifest, allocator, bytes, .{

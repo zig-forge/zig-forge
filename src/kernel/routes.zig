@@ -41,6 +41,15 @@ pub fn handle(app: *App, req: *Request, a: std.mem.Allocator) !void {
     if (std.mem.indexOf(u8, path, ".git/") != null) {
         return git_http.handle(app, req, a, path, query);
     }
+    if (std.mem.eql(u8, path, "/mcp")) {
+        const principal = (try bearerToken(app, a, req)) orelse {
+            return req.respond("authentication required", .{
+                .status = .unauthorized,
+                .extra_headers = &.{.{ .name = "www-authenticate", .value = "Bearer realm=\"zigforge-mcp\"" }},
+            });
+        };
+        return @import("mcp.zig").handle(app, req, a, principal);
+    }
     var segs = std.ArrayList([]const u8).empty;
     var it = std.mem.splitScalar(u8, path, '/');
     while (it.next()) |seg| {
@@ -84,7 +93,7 @@ fn requireUser(app: *App, a: std.mem.Allocator, req: *Request) !Principal {
     return (try bearerToken(app, a, req)) orelse error.Unauthorized;
 }
 
-fn canSee(principal: ?Principal, repo: Repository) bool {
+pub fn canSee(principal: ?Principal, repo: Repository) bool {
     if (repo.visibility == .public) return true;
     const p = principal orelse return false;
     return p.is_admin or std.mem.eql(u8, p.id, repo.owner_id) or p.kind == .worker;
@@ -137,7 +146,7 @@ fn issueContext(app: *App, a: std.mem.Allocator, repo: Repository, actor: Princi
     };
 }
 
-fn createIssue(app: *App, a: std.mem.Allocator, repo: Repository, actor: Principal, title: []const u8, body: []const u8) !IssueResult {
+pub fn createIssue(app: *App, a: std.mem.Allocator, repo: Repository, actor: Principal, title: []const u8, body: []const u8) !IssueResult {
     const number = try app.store.reserveNumber(repo.id);
     const ctx = try issueContext(app, a, repo, actor, "issue-create");
     const binding = try app.providers.bindingId(a, repo.id, "workitems");
@@ -154,7 +163,7 @@ fn createIssue(app: *App, a: std.mem.Allocator, repo: Repository, actor: Princip
     return .{ .issue = issue, .provider_id = binding };
 }
 
-fn getIssueByNumber(app: *App, a: std.mem.Allocator, repo: Repository, number: i64) !?wi.Issue {
+pub fn getIssueByNumber(app: *App, a: std.mem.Allocator, repo: Repository, number: i64) !?wi.Issue {
     const loc = (try app.store.lookupLocator(a, repo.id, number)) orelse return null;
     if (loc.kind != .work_item) return null;
     const value = try app.providers.call(a, repo.id, "workitems", "workitems.get", wi.GetInput{
@@ -169,7 +178,7 @@ fn getIssueByNumber(app: *App, a: std.mem.Allocator, repo: Repository, number: i
     return try rpc.fromValue(a, wi.Issue, value);
 }
 
-fn assignIssue(app: *App, a: std.mem.Allocator, repo: Repository, actor: Principal, issue: wi.Issue, assignee_ids: []const []const u8) !wi.Issue {
+pub fn assignIssue(app: *App, a: std.mem.Allocator, repo: Repository, actor: Principal, issue: wi.Issue, assignee_ids: []const []const u8) !wi.Issue {
     const ctx = try issueContext(app, a, repo, actor, "issue-assign");
     const value = try app.providers.call(a, repo.id, "workitems", "workitems.assign", wi.AssignInput{
         .context = ctx,
@@ -183,7 +192,7 @@ fn assignIssue(app: *App, a: std.mem.Allocator, repo: Repository, actor: Princip
     return updated;
 }
 
-fn commentIssue(app: *App, a: std.mem.Allocator, repo: Repository, actor: Principal, issue: wi.Issue, body: []const u8) !wi.Comment {
+pub fn commentIssue(app: *App, a: std.mem.Allocator, repo: Repository, actor: Principal, issue: wi.Issue, body: []const u8) !wi.Comment {
     const ctx = try issueContext(app, a, repo, actor, "issue-comment");
     const value = try app.providers.call(a, repo.id, "workitems", "workitems.comment.create", wi.CommentCreateInput{
         .context = ctx,
@@ -197,7 +206,7 @@ fn commentIssue(app: *App, a: std.mem.Allocator, repo: Repository, actor: Princi
     return comment;
 }
 
-fn setIssueState(app: *App, a: std.mem.Allocator, repo: Repository, actor: Principal, issue: wi.Issue, close_it: bool) !wi.Issue {
+pub fn setIssueState(app: *App, a: std.mem.Allocator, repo: Repository, actor: Principal, issue: wi.Issue, close_it: bool) !wi.Issue {
     const ctx = try issueContext(app, a, repo, actor, if (close_it) "issue-close" else "issue-reopen");
     const method = if (close_it) "workitems.close" else "workitems.reopen";
     const value = try app.providers.call(a, repo.id, "workitems", method, wi.StateInput{
@@ -210,7 +219,7 @@ fn setIssueState(app: *App, a: std.mem.Allocator, repo: Repository, actor: Princ
     return updated;
 }
 
-fn listIssues(app: *App, a: std.mem.Allocator, repo: Repository, actor: Principal, state: ?wi.IssueState) ![]wi.Issue {
+pub fn listIssues(app: *App, a: std.mem.Allocator, repo: Repository, actor: Principal, state: ?wi.IssueState) ![]wi.Issue {
     const ctx = try issueContext(app, a, repo, actor, "issue-list");
     const value = try app.providers.call(a, repo.id, "workitems", "workitems.list", wi.ListInput{
         .context = ctx,
@@ -652,7 +661,7 @@ fn handleApi(app: *App, req: *Request, a: std.mem.Allocator, segs: []const []con
     return httpd.respondText(req, .not_found, "not found");
 }
 
-fn provisionWorker(app: *App, a: std.mem.Allocator, name: []const u8, role: []const u8, model: []const u8, reasoning: []const u8, max_concurrent: i64, runtime: []const u8) !@import("../workers/store.zig").Worker {
+pub fn provisionWorker(app: *App, a: std.mem.Allocator, name: []const u8, role: []const u8, model: []const u8, reasoning: []const u8, max_concurrent: i64, runtime: []const u8) !@import("../workers/store.zig").Worker {
     if (try app.store.findPrincipalByLogin(a, name)) |_| return error.NameExists;
     const principal = try app.store.createPrincipal(a, .worker, name, name, false, null);
     const w = try app.workers.createWorker(a, principal.id, name, role, model, reasoning, "implementation,testing", max_concurrent, runtime);
