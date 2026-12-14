@@ -165,3 +165,32 @@ Committed the prototype as `43aed4a`, then continued.
   dependency-resolution/event-delivery infrastructure are not implemented in
   this run.
 - Live Codex execution remains BLOCKED (no authorization/credentials).
+
+## 2026-12-14 (Self-Development Bootstrap milestone)
+
+- **ZigForge hosts its own source**: `admin/zigforge` created on the running
+  instance and `main` pushed (commit `de9f479` at the time). An independent
+  bare mirror is kept at `var/mirror/zigforge.git`. The external repository is
+  untouched.
+- **Native loop on its own repository (deterministic runtime):** issue #16
+  assigned to worker `backend` → branch `workers/backend/issue-16-a1` → PR #17
+  → changes requested with inline feedback → same PR updated (head
+  `9e516d6`→`5c6a91e`) → human approval → merged as `acda0ad` → issue #16
+  closed. This verifies the workflow, not live model development.
+- **Virtual team**: `architect`, `backend`, `frontend`, `qa`, `reviewer`, one
+  concurrent assignment each, created through the admin API.
+- **Backlog**: issues #1–#15 created in `admin/zigforge` for the outstanding
+  architectural and product work (worker extraction, dependencies, events, UI
+  composition, wiki, hardening, SSH, API compatibility, benchmarks, migration,
+  CI, MVP UI, execution console, release pipeline).
+- **Worker image**: `localhost/zigforge-worker:codex-0.177.4-zig-0.17.1`
+  (1.01 GB) built offline from `scripts/worker-image.sh`; verified inside with
+  `--network none`: Zig 0.17.1, Codex CLI 0.177.4, Git 2.52.0.
+- **Release tooling**: `scripts/release.sh` supports commit-tagged images,
+  staging deploy, smoke test, consistent SQLite+Git-bundle backups, explicit
+  promotion and rollback. Verified this run: staging deployment of
+  `localhost/zigforge:dev` on 127.0.0.1:7879 with a passing smoke test, and a
+  backup at `var/backups/20261214T135751Z`. Promotion was NOT performed (it
+  requires explicit authorization and would replace the stable instance).
+- **Live Codex execution remains pending authorization.** Procedure:
+  `docs/live-codex-trial.md`. No paid model request was made.
