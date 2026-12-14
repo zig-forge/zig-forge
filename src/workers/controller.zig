@@ -7,7 +7,7 @@ const sync = @import("../infra/sync.zig");
 const Store = @import("../kernel/store.zig").Store;
 const Repository = @import("../kernel/store.zig").Repository;
 const ProviderManager = @import("../kernel/providers.zig").ProviderManager;
-const PullRequests = @import("../kernel/pullrequests.zig").Store;
+const PrClient = @import("../kernel/pr_client.zig").Client;
 const PullRequest = @import("../kernel/pullrequests.zig").PullRequest;
 const WorkerStore = @import("store.zig").Store;
 const Worker = @import("store.zig").Worker;
@@ -28,7 +28,7 @@ pub const Engine = struct {
     allocator: std.mem.Allocator,
     kernel: *Store,
     providers: *ProviderManager,
-    prs: *PullRequests,
+    prs: *PrClient,
     workers: *WorkerStore,
     config: *const Config,
     hook_socket: []const u8,
@@ -42,7 +42,7 @@ pub const Engine = struct {
         allocator: std.mem.Allocator,
         kernel: *Store,
         providers: *ProviderManager,
-        prs: *PullRequests,
+        prs: *PrClient,
         workers: *WorkerStore,
         config: *const Config,
         hook_socket: []const u8,

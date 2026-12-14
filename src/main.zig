@@ -44,6 +44,8 @@ pub fn main(init: std.process.Init) !void {
         const app = try App.init(init, cfg);
         defer app.deinit();
         try app.providers.startAll();
+        // Recover interrupted work from durable state once components are up.
+        app.engine.reconcileAll();
         try httpd.serve(app);
         return;
     }

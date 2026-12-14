@@ -7,50 +7,13 @@ const sqlite = @import("../infra/sqlite.zig");
 const uuid = @import("../infra/uuid.zig");
 const time = @import("../infra/time.zig");
 
-pub const PrState = enum { open, merged, closed };
-pub const ReviewState = enum { approved, changes_requested, commented };
-
-pub const PullRequest = struct {
-    id: []const u8,
-    repo_id: []const u8,
-    number: i64,
-    author_id: []const u8,
-    title: []const u8,
-    body: []const u8,
-    head_ref: []const u8,
-    head_sha: []const u8,
-    base_ref: []const u8,
-    base_sha: []const u8,
-    state: PrState,
-    merge_sha: ?[]const u8,
-    revision: i64,
-    created_at: []const u8,
-    updated_at: []const u8,
-    merged_at: ?[]const u8,
-};
-
-pub const Review = struct {
-    id: []const u8,
-    pr_id: []const u8,
-    reviewer_id: []const u8,
-    state: ReviewState,
-    body: []const u8,
-    head_sha: []const u8,
-    created_at: []const u8,
-};
-
-pub const ReviewComment = struct {
-    id: []const u8,
-    pr_id: []const u8,
-    author_id: []const u8,
-    path: []const u8,
-    line: i64,
-    side: []const u8,
-    body: []const u8,
-    head_sha: []const u8,
-    outdated: bool,
-    created_at: []const u8,
-};
+pub const pr_contract = @import("../contracts/pullrequests.zig");
+pub const PrState = pr_contract.PrState;
+pub const ReviewState = pr_contract.ReviewState;
+pub const PullRequest = pr_contract.PullRequest;
+pub const Review = pr_contract.Review;
+pub const ReviewComment = pr_contract.ReviewComment;
+pub const IssueLink = pr_contract.IssueLink;
 
 pub const Store = struct {
     io: std.Io,
@@ -362,8 +325,6 @@ pub const Store = struct {
         try st.bindInt(3, issue_number);
         _ = try st.step();
     }
-
-    pub const IssueLink = struct { issue_id: []const u8, issue_number: i64 };
 
     pub fn linkedIssues(self: *Store, a: std.mem.Allocator, pr_id: []const u8) ![]IssueLink {
         self.mutex.lock();

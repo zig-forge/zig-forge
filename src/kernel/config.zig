@@ -10,6 +10,7 @@ pub const Config = struct {
     public_base_url: []const u8 = "http://127.0.0.1:8080",
     issues_provider_exe: []const u8 = "zigforge-issues",
     issues_alt_provider_exe: []const u8 = "zigforge-issues-alt",
+    pullrequests_provider_exe: []const u8 = "zigforge-pullrequests",
     default_workitems_provider: []const u8 = "builtin.issues",
     worker_runtime: []const u8 = "fake",
     worker_executor: []const u8 = "local",

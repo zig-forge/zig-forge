@@ -21,6 +21,10 @@ Legend: **implemented** (exercised), **partial**, **not implemented**,
 | Forgejo MCP client compatibility | not tested | Requires a running reference client and compatible REST subset. |
 | Issue/PR shared numbering | implemented | Kernel owns one per-repo sequence and typed locators, like upstream's shared `issue` numbering. |
 | Replaceable issue provider | implemented | Two separately built executables, independent DBs, export/import and binding switch. |
+| PR domain externalization | implemented | `zigforge-pullrequests` child process; PR endpoint 503 during outage while issues/Git stay up (resilience suite). |
+| Worker domain externalization | not implemented | Worker provider remains in-process with its own DB; admin CLI opens it directly. |
+| Wiki domain | not implemented | |
+| Dynamic frontend shell / UI slots | not implemented | Server-rendered HTML only. |
 | Native worker assignment | implemented (fake runtime) | Real branch/PR/review/merge; deterministic runtime, no LLM. |
 | Live Codex execution | blocked | Requires credentials, network, budget and explicit approval. Adapter is offline-tested only. |
 | Worker isolation (Podman) | not implemented | Local workspace executor for the trusted deterministic runtime. Codex live execution is gated; no claim of sandbox isolation. |

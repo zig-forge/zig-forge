@@ -5,7 +5,7 @@ const Config = @import("config.zig").Config;
 const store_mod = @import("store.zig");
 const Store = store_mod.Store;
 const ProviderManager = @import("providers.zig").ProviderManager;
-const PullRequests = @import("pullrequests.zig").Store;
+const PrClient = @import("pr_client.zig").Client;
 const WorkerStore = @import("../workers/store.zig").Store;
 const WorkerEngine = @import("../workers/controller.zig").Engine;
 const policy_mod = @import("policy.zig");
@@ -23,7 +23,7 @@ pub const App = struct {
     config: Config,
     store: Store,
     providers: ProviderManager,
-    prs: PullRequests,
+    prs: PrClient,
     workers: WorkerStore,
     engine: WorkerEngine,
     policy: PolicyServer,
@@ -54,25 +54,22 @@ pub const App = struct {
         };
         errdefer app.store.close();
 
-        const pr_path = try std.fmt.allocPrint(gpa, "{s}/providers/pullrequests/pullrequests.sqlite", .{config.data_dir});
+        const pr_socket = try std.fmt.allocPrint(gpa, "{s}/run/builtin.pullrequests.sock", .{config.data_dir});
+        app.prs = PrClient.init(io, gpa, pr_socket);
         const wk_path = try std.fmt.allocPrint(gpa, "{s}/providers/workers/workers.sqlite", .{config.data_dir});
-        if (std.mem.lastIndexOfScalar(u8, pr_path, '/')) |i| try std.Io.Dir.cwd().createDirPath(io, pr_path[0..i]);
         if (std.mem.lastIndexOfScalar(u8, wk_path, '/')) |i| try std.Io.Dir.cwd().createDirPath(io, wk_path[0..i]);
-        app.prs = try PullRequests.open(io, gpa, pr_path);
-        errdefer app.prs.closeDb();
         app.workers = try WorkerStore.open(io, gpa, wk_path);
         errdefer app.workers.close();
 
-        app.providers = try ProviderManager.init(io, gpa, config.data_dir, &app.store, config.default_workitems_provider, config.issues_provider_exe, config.issues_alt_provider_exe);
+        app.providers = try ProviderManager.init(io, gpa, config.data_dir, &app.store, config.default_workitems_provider, config.issues_provider_exe, config.issues_alt_provider_exe, config.pullrequests_provider_exe);
+        app.prs.manager = &app.providers;
 
         const run_dir = try std.fmt.allocPrint(gpa, "{s}/run", .{config.data_dir});
-        app.policy = try PolicyServer.init(io, gpa, &app.store, &app.prs, &app.workers, &app.config, run_dir);
+        app.policy = try PolicyServer.init(io, gpa, &app.store, &app.workers, &app.config, run_dir);
         errdefer app.policy.stop();
         try app.policy.startThread();
 
         app.engine = WorkerEngine.init(io, gpa, &app.store, &app.providers, &app.prs, &app.workers, &app.config, app.policy.socketPath(), app.exe_path);
-        // Recover interrupted work from durable state before serving requests.
-        app.engine.reconcileAll();
         return app;
     }
 
@@ -81,7 +78,6 @@ pub const App = struct {
         self.policy.stop();
         self.providers.stopAll();
         self.workers.close();
-        self.prs.closeDb();
         self.store.close();
         self.allocator.destroy(self);
     }
