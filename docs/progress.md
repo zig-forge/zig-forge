@@ -314,3 +314,29 @@ Committed the prototype as `43aed4a`, then continued.
   changes requested (add an explanatory comment) → same session/PR resumed
   (`544fc2f`→`e1fed5f`) → human approval → merged `23a2a2f`. Only
   `opencode/subq-savant-1.4-free` was used; no paid capacity.
+
+## 2026-12-14 (MCP handoff fix and atlas profile)
+
+- **MCP argument mismatch fixed:** the `pr_number` argument was required
+  unconditionally for every tool after `repo_get`, so `issue_list`,
+  `repo_file`, `repo_tree`, `repo_branches`, `pull_*` and `issue_edit` failed
+  with `MissingField` even with correct arguments. It is now parsed only by
+  the tools that need it. `repo_get` accepts the advertised `name` (and the
+  legacy `repo`).
+- **Regression test:** `sdk/mcp_regression.py` boots a disposable instance and
+  calls `tools/call` with the exact client argument shapes. Local result:
+  **14/14 pass** (repo_list, worker_list, assignment_list, repo_get with
+  name/repo, issue_list with/without state, issue_get, pull_list, repo_file
+  with/without ref, repo_tree, repo_branches, issue_edit).
+- **Worker profile:** `zigforge worker update` added (admin CLI, idempotent
+  field update that preserves identity, role and history). `atlas` on the
+  stable instance was set twice (idempotent) to runtime `opencode`, model
+  `opencode/subq-savant-1.4-free`, reasoning `default`; the other five workers
+  are unchanged (`fake`).
+- Important limitation: the instance's runtime is selected by the server
+  flag `--worker-runtime`, which is still `fake` on the stable container. The
+  profile alone does not make atlas live; that requires a deployment, which
+  this milestone explicitly forbids.
+- The MCP fix is committed locally but **not deployed** (no stable
+  deployment), so the instance the tunnel reaches keeps the old behavior until
+  an operator promotes it.

@@ -237,6 +237,28 @@ pub fn main(init: std.process.Init) !void {
 
     if (std.mem.eql(u8, command, "worker")) {
         const sub = view.next() orelse return error.MissingCommand;
+        if (std.mem.eql(u8, sub, "update")) {
+            var data_dir: []const u8 = "./var/dev";
+            var name: ?[]const u8 = null;
+            var model: ?[]const u8 = null;
+            var reasoning: ?[]const u8 = null;
+            var runtime: ?[]const u8 = null;
+            while (view.next()) |arg| {
+                if (std.mem.eql(u8, arg, "--data-dir")) data_dir = try view.value()
+                else if (std.mem.eql(u8, arg, "--name")) name = try view.value()
+                else if (std.mem.eql(u8, arg, "--model")) model = try view.value()
+                else if (std.mem.eql(u8, arg, "--reasoning")) reasoning = try view.value()
+                else if (std.mem.eql(u8, arg, "--runtime")) runtime = try view.value()
+                else return error.UnknownFlag;
+            }
+            const wpath = try std.fmt.allocPrint(cli_a, "{s}/providers/workers/workers.sqlite", .{data_dir});
+            var wstore = try WorkerStore.open(io, cli_a, wpath);
+            defer wstore.close();
+            try wstore.updateProfile(name orelse return error.MissingName, model, reasoning, runtime);
+            try stdout.interface.print("updated worker {s}\n", .{name.?});
+            try stdout.interface.flush();
+            return;
+        }
         if (!std.mem.eql(u8, sub, "create")) return error.UnknownCommand;
         var data_dir: []const u8 = "./var/dev";
         var name: ?[]const u8 = null;

@@ -212,14 +212,14 @@ fn runTool(app: *App, a: std.mem.Allocator, principal: Principal, tool_name: []c
     }
 
     const owner = argString(args, "owner") orelse return error.MissingField;
-    const name = argString(args, "repo") orelse return error.MissingField;
+    const name = argString(args, "repo") orelse argString(args, "name") orelse return error.MissingField;
     const repo = (try app.store.findRepository(a, owner, name)) orelse return error.NotFound;
     repo_id_out.* = repo.id;
     if (!routes.canSee(principal, repo)) return error.NotFound;
 
     if (std.mem.eql(u8, tool_name, "repo_get")) return try stringify(a, try repoJson(a, repo));
 
-    const pr_number = argInt(args, "number") orelse return error.MissingField;
+    const number_arg = argInt(args, "number");
     if (std.mem.eql(u8, tool_name, "repo_branches")) {
         const refs = try git.runChecked(app.io, a, &.{ "git", "for-each-ref", "--format=%(refname:short) %(objectname:short)", "refs/heads" }, repo.storage_path, null);
         return refs;
@@ -236,15 +236,18 @@ fn runTool(app: *App, a: std.mem.Allocator, principal: Principal, tool_name: []c
         return try git.showFile(app.io, a, repo.storage_path, spec, 1024 * 1024);
     }
     if (std.mem.eql(u8, tool_name, "pull_diff")) {
+        const pr_number = number_arg orelse return error.MissingField;
         const pr = (try app.prs.getByNumber(a, repo.id, pr_number)) orelse return error.NotFound;
         const out = try git.run(app.io, a, &.{ "git", "diff", "--no-color", try std.fmt.allocPrint(a, "{s}...{s}", .{ pr.base_sha, pr.head_sha }) }, repo.storage_path, null);
         return out.stdout;
     }
     if (std.mem.eql(u8, tool_name, "pull_reviews")) {
+        const pr_number = number_arg orelse return error.MissingField;
         const pr = (try app.prs.getByNumber(a, repo.id, pr_number)) orelse return error.NotFound;
         return try stringify(a, try app.prs.listReviews(a, pr.id));
     }
     if (std.mem.eql(u8, tool_name, "pull_review_submit")) {
+        const pr_number = number_arg orelse return error.MissingField;
         const pr = (try app.prs.getByNumber(a, repo.id, pr_number)) orelse return error.NotFound;
         const state_s = argString(args, "state") orelse return error.MissingField;
         const state: prc.ReviewState = if (std.mem.eql(u8, state_s, "approved")) .approved else if (std.mem.eql(u8, state_s, "changes_requested")) .changes_requested else .commented;
@@ -273,6 +276,7 @@ fn runTool(app: *App, a: std.mem.Allocator, principal: Principal, tool_name: []c
         return try stringify(a, .{ .queued = true });
     }
     if (std.mem.eql(u8, tool_name, "issue_edit")) {
+        const pr_number = number_arg orelse return error.MissingField;
         const issue = (try routes.getIssueByNumber(app, a, repo, pr_number)) orelse return error.NotFound;
         const ctx = try routes.issueContextPublic(app, a, repo, principal, "mcp-issue-edit");
         const value = try app.providers.call(a, repo.id, "workitems", "workitems.update", wi.UpdateInput{
@@ -297,15 +301,15 @@ fn runTool(app: *App, a: std.mem.Allocator, principal: Principal, tool_name: []c
 
     const number = argInt(args, "number") orelse return error.MissingField;
     if (std.mem.eql(u8, tool_name, "issue_get")) {
-        const issue = (try routes.getIssueByNumber(app, a, repo, pr_number)) orelse return error.NotFound;
+        const issue = (try routes.getIssueByNumber(app, a, repo, number)) orelse return error.NotFound;
         return try stringify(a, try issueJson(a, issue));
     }
     if (std.mem.eql(u8, tool_name, "issue_comment")) {
-        const issue = (try routes.getIssueByNumber(app, a, repo, pr_number)) orelse return error.NotFound;
+        const issue = (try routes.getIssueByNumber(app, a, repo, number)) orelse return error.NotFound;
         return try stringify(a, try routes.commentIssue(app, a, repo, principal, issue, argString(args, "body") orelse return error.MissingField));
     }
     if (std.mem.eql(u8, tool_name, "issue_assign")) {
-        const issue = (try routes.getIssueByNumber(app, a, repo, pr_number)) orelse return error.NotFound;
+        const issue = (try routes.getIssueByNumber(app, a, repo, number)) orelse return error.NotFound;
         var ids = std.ArrayList([]const u8).empty;
         if (args == .object) if (args.object.get("assignees")) |as| if (as == .array) {
             for (as.array.items) |item| if (item == .string) {
@@ -316,7 +320,7 @@ fn runTool(app: *App, a: std.mem.Allocator, principal: Principal, tool_name: []c
         return try stringify(a, try issueJson(a, try routes.assignIssue(app, a, repo, principal, issue, ids.items)));
     }
     if (std.mem.eql(u8, tool_name, "issue_close")) {
-        const issue = (try routes.getIssueByNumber(app, a, repo, pr_number)) orelse return error.NotFound;
+        const issue = (try routes.getIssueByNumber(app, a, repo, number)) orelse return error.NotFound;
         return try stringify(a, try issueJson(a, try routes.setIssueState(app, a, repo, principal, issue, true)));
     }
     if (std.mem.eql(u8, tool_name, "pull_get")) {

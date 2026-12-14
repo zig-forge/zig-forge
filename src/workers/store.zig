@@ -205,6 +205,20 @@ pub const Store = struct {
         return out.toOwnedSlice(a);
     }
 
+    /// Updates only the profile fields given; identity, role and history stay.
+    pub fn updateProfile(self: *Store, name: []const u8, model: ?[]const u8, reasoning: ?[]const u8, runtime: ?[]const u8) !void {
+        self.mutex.lock();
+        defer self.mutex.unlock();
+        var st = try self.db.prepare("UPDATE workers SET model = COALESCE(?1, model), reasoning = COALESCE(?2, reasoning), runtime = COALESCE(?3, runtime) WHERE name = ?4");
+        defer st.finalize();
+        if (model) |v| try st.bindText(1, v) else try st.bindNull(1);
+        if (reasoning) |v| try st.bindText(2, v) else try st.bindNull(2);
+        if (runtime) |v| try st.bindText(3, v) else try st.bindNull(3);
+        try st.bindText(4, name);
+        _ = try st.step();
+        if (self.db.changes() == 0) return error.NotFound;
+    }
+
     pub fn setWorkerEnabled(self: *Store, name: []const u8, enabled: bool) !void {
         self.mutex.lock();
         defer self.mutex.unlock();
