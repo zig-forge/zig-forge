@@ -12,6 +12,7 @@ pub const Config = struct {
     issues_alt_provider_exe: []const u8 = "zigforge-issues-alt",
     pullrequests_provider_exe: []const u8 = "zigforge-pullrequests",
     default_workitems_provider: []const u8 = "builtin.issues",
+    assets_dir: []const u8 = "web/dist",
     worker_runtime: []const u8 = "fake",
     worker_executor: []const u8 = "local",
     worker_image: []const u8 = "",
@@ -45,6 +46,8 @@ pub const Config = struct {
                 cfg.issues_alt_provider_exe = it.next() orelse return error.InvalidArgument;
             } else if (std.mem.eql(u8, arg, "--workitems-provider")) {
                 cfg.default_workitems_provider = it.next() orelse return error.InvalidArgument;
+            } else if (std.mem.eql(u8, arg, "--assets-dir")) {
+                cfg.assets_dir = it.next() orelse return error.InvalidArgument;
             } else if (std.mem.eql(u8, arg, "--worker-runtime")) {
                 cfg.worker_runtime = it.next() orelse return error.InvalidArgument;
             } else if (std.mem.eql(u8, arg, "--worker-executor")) {

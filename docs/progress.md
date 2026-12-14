@@ -240,3 +240,9 @@ Committed the prototype as `43aed4a`, then continued.
   reachable, so the TypeScript bundle is not built yet. Source, configuration
   and the design contract are committed; this is recorded in `web/README.md`.
 - `zig build` and `zig build test` still pass.
+- Follow-up: the package registry is reachable from this environment after all
+  (the earlier no-network assumption was wrong). `npm install`, `tsc --noEmit`
+  and `vite build` now run: `web/dist/zigforge-ui.js` (23.4 kB) and
+  `zigforge-web.css` (2.65 kB). The kernel serves them at `/assets/` (single
+  validated path segments, known content types) and the page loads them with a
+  strict CSP. Container image generation also copies `web/dist`.

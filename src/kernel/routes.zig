@@ -41,6 +41,9 @@ pub fn handle(app: *App, req: *Request, a: std.mem.Allocator) !void {
     if (std.mem.indexOf(u8, path, ".git/") != null) {
         return git_http.handle(app, req, a, path, query);
     }
+    if (std.mem.startsWith(u8, path, "/assets/")) {
+        return serveAsset(app, req, a, path["/assets/".len..]);
+    }
     if (std.mem.eql(u8, path, "/mcp")) {
         const principal = (try bearerToken(app, a, req)) orelse {
             return req.respond("authentication required", .{
@@ -62,6 +65,33 @@ pub fn handle(app: *App, req: *Request, a: std.mem.Allocator) !void {
         return handleApi(app, req, a, segments, query);
     }
     return handleWeb(app, req, a, segments, query);
+}
+
+// ---------------------------------------------------------------------------
+// Static frontend assets
+// ---------------------------------------------------------------------------
+
+/// Serves the built frontend bundle. Only single path segments with a known
+/// content type are served; traversal, hidden files and directories are 404.
+fn serveAsset(app: *App, req: *Request, a: std.mem.Allocator, name: []const u8) !void {
+    _ = a;
+    if (name.len == 0 or name[0] == '.' or std.mem.indexOfScalar(u8, name, '/') != null or
+        std.mem.indexOfScalar(u8, name, '\\') != null)
+        return httpd.respondText(req, .not_found, "not found");
+    const content_type: []const u8 = if (std.mem.endsWith(u8, name, ".js"))
+        "text/javascript; charset=utf-8"
+    else if (std.mem.endsWith(u8, name, ".css"))
+        "text/css; charset=utf-8"
+    else if (std.mem.endsWith(u8, name, ".svg"))
+        "image/svg+xml"
+    else
+        return httpd.respondText(req, .not_found, "not found");
+    const path = try std.fmt.allocPrint(app.allocator, "{s}/{s}", .{ app.config.assets_dir, name });
+    defer app.allocator.free(path);
+    const data = std.Io.Dir.cwd().readFileAlloc(app.io, path, app.allocator, .limited(2 * 1024 * 1024)) catch
+        return httpd.respondText(req, .not_found, "not found");
+    defer app.allocator.free(data);
+    try req.respond(data, .{ .extra_headers = &.{.{ .name = "content-type", .value = content_type }} });
 }
 
 // ---------------------------------------------------------------------------
@@ -553,7 +583,7 @@ fn page(a: std.mem.Allocator, title: []const u8, body_html: []const u8, principa
     try w.writer.writeAll("<!doctype html><html><head><meta charset=\"utf-8\"><title>");
     try hu.htmlEscape(&w.writer, title);
     try w.writer.writeAll(
-        \\</title><style>
+        \\</title><link rel="stylesheet" href="/assets/zigforge-web.css"><style>
         \\/* Shared --zf-* tokens (canonical source: web/src/tokens.css). Applied
         \\   incrementally to server-rendered pages per docs/UI_STYLE_GUIDE.md. */
         \\:root{--zf-color-canvas:#f6f7f9;--zf-color-surface:#fff;--zf-color-border:#d0d7de;--zf-color-text:#1f2328;--zf-color-text-muted:#59636e;--zf-color-accent:#0969da;--zf-color-success:#1a7f37;--zf-color-warning:#9a6700;--zf-color-danger:#cf222e;--zf-space-1:.25rem;--zf-space-2:.5rem;--zf-space-3:.75rem;--zf-space-4:1rem;--zf-font-sans:system-ui,-apple-system,"Segoe UI",sans-serif;--zf-font-mono:ui-monospace,Menlo,monospace;--zf-font-size-base:.875rem;--zf-radius-sm:3px;--zf-radius-md:6px}
@@ -581,7 +611,7 @@ fn page(a: std.mem.Allocator, title: []const u8, body_html: []const u8, principa
     }
     try w.writer.writeAll("</nav>");
     try w.writer.writeAll(body_html);
-    try w.writer.writeAll("</body></html>");
+    try w.writer.writeAll("<script type=\"module\" src=\"/assets/zigforge-ui.js\"></script></body></html>");
     return finishCollecting(a, &w);
 }
 

@@ -95,7 +95,7 @@ pub fn respondHtml(req: *std.http.Server.Request, html: []const u8) !void {
     try req.respond(html, .{
         .extra_headers = &.{
             .{ .name = "content-type", .value = "text/html; charset=utf-8" },
-            .{ .name = "content-security-policy", .value = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'" },
+            .{ .name = "content-security-policy", .value = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'" },
             .{ .name = "x-content-type-options", .value = "nosniff" },
             .{ .name = "x-frame-options", .value = "DENY" },
         },
