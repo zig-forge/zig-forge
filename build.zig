@@ -55,6 +55,19 @@ pub fn build(b: *std.Build) void {
     });
     b.installArtifact(issues_alt);
 
+    const pulls = b.addExecutable(.{
+        .linkage = linkage,
+        .name = "zigforge-pullrequests",
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/providers/pullrequests/main.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "forge", .module = forge }},
+            .link_libc = true,
+        }),
+    });
+    b.installArtifact(pulls);
+
     const tests = b.addTest(.{
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/tests.zig"),

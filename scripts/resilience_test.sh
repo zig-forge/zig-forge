@@ -100,6 +100,19 @@ check "non-owner cannot read a private repository ($OTHER)" 'test "$OTHER" = 404
 FORBID=$(api "$DEV" -X POST -d '{"assignees":["atlas"]}' "$BASE/api/v1/repos/alice/race/issues/1/assignees" -o /dev/null -w '%{http_code}')
 check "non-owner cannot mutate issues ($FORBID)" 'test "$FORBID" = 404'
 
+echo "== PR provider outage does not disable issues or Git"
+PRP=$(pgrep -P "$SERVER_PID" -f zigforge-pullrequests | head -1)
+check "PR provider is a separate child process" 'test -n "$PRP"'
+[ -n "$PRP" ] && kill -9 "$PRP" && sleep 0.2
+PR_503=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $ADMIN" "$BASE/api/v1/repos/alice/race/pulls")
+ISSUE_OK=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $ADMIN" "$BASE/api/v1/repos/alice/race/issues")
+GIT_STILL=$(git -c http.extraHeader="Authorization: Bearer $ADMIN" ls-remote "$BASE/alice/race.git" refs/heads/main | wc -l)
+PR_RESTART=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $ADMIN" "$BASE/api/v1/repos/alice/race/pulls")
+check "PR endpoint fails explicitly during outage ($PR_503)" 'test "$PR_503" = 503'
+check "issue domain stays available ($ISSUE_OK)" 'test "$ISSUE_OK" = 200'
+check "Git transport stays available" 'test "$GIT_STILL" -ge 1'
+check "PR provider restarts on the next call ($PR_RESTART)" 'test "$PR_RESTART" = 200'
+
 if [ "$fail" -ne 0 ]; then
   echo "--- server log tail"
   tail -30 "$WORK/server.log" 2>/dev/null

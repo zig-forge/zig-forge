@@ -101,6 +101,9 @@ pub const Client = struct {
     path: []const u8,
     allocator: std.mem.Allocator,
     next_id: u64 = 1,
+    /// Populated when the provider returned a JSON-RPC error, so callers can
+    /// map stable provider codes to domain errors.
+    last_error: ?ErrorObject = null,
 
     pub fn init(io: std.Io, allocator: std.mem.Allocator, path: []const u8) Client {
         return .{ .io = io, .allocator = allocator, .path = path };
@@ -138,6 +141,7 @@ pub const Client = struct {
         const response = try parseEnvelope(self.allocator, response_bytes);
         if (response.id == null or response.id.? != id) return ProtocolError.UnexpectedResponse;
         if (response.@"error") |e| {
+            self.last_error = e;
             std.log.warn("provider rpc error {d}: {s}", .{ e.code, e.message });
             return ProtocolError.RpcError;
         }

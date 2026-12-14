@@ -40,6 +40,7 @@ pub const ProviderManager = struct {
         default_provider: []const u8,
         issues_exe: []const u8,
         issues_alt_exe: []const u8,
+        pullrequests_exe: []const u8,
     ) !ProviderManager {
         const run_dir = try std.fmt.allocPrint(allocator, "{s}/run", .{data_dir});
         try std.Io.Dir.cwd().createDirPath(io, run_dir);
@@ -48,6 +49,9 @@ pub const ProviderManager = struct {
         );
         try seedBundled(allocator, store, data_dir, "example.issues-alt", issues_alt_exe, "workitems",
             \\{"manifest_version":1,"id":"example.issues-alt","version":"0.1.0","protocol":{"major":1,"minor":0},"provides":[{"capability":"workitems","major":1,"minor":0}],"entrypoint":"zigforge-issues-alt","transport":"unix-jsonrpc","permissions":["repo.metadata.read","workitems.own.read","workitems.own.write"],"data_schema":1}
+        );
+        try seedBundled(allocator, store, data_dir, "builtin.pullrequests", pullrequests_exe, "pullrequests",
+            \\{"manifest_version":1,"id":"builtin.pullrequests","version":"0.1.0","protocol":{"major":1,"minor":0},"provides":[{"capability":"pullrequests","major":1,"minor":0},{"capability":"reviews","major":1,"minor":0}],"entrypoint":"zigforge-pullrequests","transport":"unix-jsonrpc","permissions":["repo.metadata.read","pullrequests.own.read","pullrequests.own.write"],"data_schema":1}
         );
         try store.setBinding("instance", "workitems", default_provider);
         try store.setBinding("instance", "pullrequests", "builtin.pullrequests");
@@ -176,6 +180,11 @@ pub const ProviderManager = struct {
         const result = client.call(method, params) catch |err| {
             entry.healthy = false;
             entry.negotiated = false;
+            if (client.last_error) |le| {
+                if (le.code == rpc.code.not_found) return error.NotFound;
+                if (le.code == rpc.code.conflict) return error.Conflict;
+                if (le.code == rpc.code.unsupported) return error.Unsupported;
+            }
             return err;
         };
         return result;

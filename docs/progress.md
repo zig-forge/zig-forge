@@ -146,3 +146,22 @@ Committed the prototype as `43aed4a`, then continued.
   body is now read fully before the Git backend starts), provider restart
   panic after `kill()` (kill already reaps), provider outage mapping to 503,
   and an assignment-reconciliation gap for crash residue.
+
+## 2026-12-14 (third milestone: Componentized Forge 0.0.3, partial)
+
+- **Pull request domain extracted** into an independently executing provider
+  (`zigforge-pullrequests`) speaking PullRequests v1 / Reviews v1 over the
+  framed RPC. Contract DTOs moved to `src/contracts/pullrequests.zig`; the
+  kernel talks to it through `src/kernel/pr_client.zig` and the supervised
+  registry. The kernel never opens the PR database.
+- Verified: the full assignment → PR → review → merge demo still passes;
+  resilience suite 15/15 including: killing the PR provider returns 503 for
+  PR endpoints while issues (200) and Git remain available, and the provider
+  restarts on the next call.
+- **Workers were NOT extracted** in this run: the worker store is still
+  in-process (own database), and the admin CLI opens it directly. This is the
+  main outstanding acceptance item.
+- The wiki domain, dynamic frontend shell/UI slots, and the generic
+  dependency-resolution/event-delivery infrastructure are not implemented in
+  this run.
+- Live Codex execution remains BLOCKED (no authorization/credentials).

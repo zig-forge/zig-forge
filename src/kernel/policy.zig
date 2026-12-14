@@ -9,7 +9,6 @@ const std = @import("std");
 const rpc = @import("../infra/rpc.zig");
 const git = @import("../infra/git.zig");
 const Store = @import("store.zig").Store;
-const PullRequests = @import("pullrequests.zig").Store;
 const WorkerStore = @import("../workers/store.zig").Store;
 const Config = @import("config.zig").Config;
 
@@ -30,7 +29,6 @@ pub const PolicyServer = struct {
     io: std.Io,
     allocator: std.mem.Allocator,
     store: *Store,
-    prs: *PullRequests,
     workers: *WorkerStore,
     config: *const Config,
     listener: std.Io.net.Server,
@@ -42,8 +40,7 @@ pub const PolicyServer = struct {
         io: std.Io,
         allocator: std.mem.Allocator,
         store: *Store,
-        prs: *PullRequests,
-        workers: *WorkerStore,
+            workers: *WorkerStore,
         config: *const Config,
         run_dir: []const u8,
     ) !PolicyServer {
@@ -55,7 +52,6 @@ pub const PolicyServer = struct {
             .io = io,
             .allocator = allocator,
             .store = store,
-            .prs = prs,
             .workers = workers,
             .config = config,
             .listener = try address.listen(io, .{}),
