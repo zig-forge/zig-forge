@@ -414,7 +414,7 @@ pub const Engine = struct {
         const evidence = try self.runTests(a, workspace);
 
         if (!evidence.passed) {
-            const body = try std.fmt.allocPrint(a, "Worker tests failed (`{s}`, exit {d}).\\n\\n```\\n{s}\\n```", .{
+            const body = try std.fmt.allocPrint(a, "Worker tests failed (`{s}`, exit {d}).\n\n```\n{s}\n```", .{
                 evidence.command, evidence.exit_code, evidence.output,
             });
             try self.commentIssue(a, repo, issue, worker.principal_id, body);
@@ -431,7 +431,7 @@ pub const Engine = struct {
             return;
         }
         try self.workers.setState(id, .publishing, null);
-        const commit_msg = try std.fmt.allocPrint(a, "{s}\\n\\nIssue: #{d}\\nWorker: {s}", .{ runtime_result.summary, issue.number, worker.name });
+        const commit_msg = try std.fmt.allocPrint(a, "{s}\n\nIssue: #{d}\nWorker: {s}", .{ runtime_result.summary, issue.number, worker.name });
         const sha = try git.commitAll(self.io, a, workspace, commit_msg, worker.name, try std.fmt.allocPrint(a, "{s}@zigforge.local", .{worker.name}));
 
         // Publication policy (controller side; the receive hook is the final authority).
@@ -452,7 +452,7 @@ pub const Engine = struct {
         defer a.free(push_out.stderr);
         if (!push_out.term.success()) {
             try self.workers.setState(id, .blocked, "receive policy rejected publication");
-            try self.commentIssue(a, repo, issue, worker.principal_id, try std.fmt.allocPrint(a, "Worker publication was rejected by policy:\\n\\n```\\n{s}\\n```", .{push_out.stderr[0..@min(push_out.stderr.len, 2000)]}));
+            try self.commentIssue(a, repo, issue, worker.principal_id, try std.fmt.allocPrint(a, "Worker publication was rejected by policy:\n\n```\n{s}\n```", .{push_out.stderr[0..@min(push_out.stderr.len, 2000)]}));
             return;
         }
 
@@ -473,7 +473,7 @@ pub const Engine = struct {
         }
         const pr_number = try self.kernel.reserveNumber(repo.id);
         const pr_body = try std.fmt.allocPrint(a,
-            "## Summary\\n{s}\\n\\n## Related issue\\nRefs #{d}\\n\\n## Verification\\n`{s}` exit {d}\\n\\n## Worker\\n{s}; assignment {s}; deterministic runtime: {s}\\n",
+            "## Summary\n{s}\n\n## Related issue\nRefs #{d}\n\n## Verification\n`{s}` exit {d}\n\n## Worker\n{s}; assignment {s}; deterministic runtime: {s}\n",
             .{ runtime_result.summary, issue.number, evidence.command, evidence.exit_code, worker.name, id, self.config.worker_runtime });
         const pr = try self.prs.create(a, repo.id, pr_number, worker.principal_id, issue.title, pr_body, asg.branch_ref, sha, repo.default_branch, asg.base_sha);
         if (faults.hit(.after_pr_create)) return error.InjectedFaultAfterPrCreate;

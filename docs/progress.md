@@ -262,3 +262,18 @@ Committed the prototype as `43aed4a`, then continued.
   development); rebuild in progress at the end of the run.
 - MCP tunnel instructions now use a dedicated `chatgpt-mcp` identity.
 - No live OpenCode assignment was executed in this run (see final report).
+
+### Live OpenCode/SubQ execution (authorized free capacity)
+
+- Runtime smoke: `opencode run --format json -m opencode/subq-savant-1.4-free`
+  returned "OK", cost 0, session `ses_d8ad...`.
+- Full native lifecycle on a disposable host instance (`var/live`, port 18170):
+  issue #1 assigned to `atlas` → real OpenCode execution → `src/math.zig`
+  modified with `sub` plus Zig tests → `test.sh` passed → worker branch pushed →
+  **PR #2** created. Then changes were requested with inline feedback; the
+  worker resumed the same assignment/PR (review_round 1), updated the head
+  `6b86663`→`178d2ec`, and a human approved and merged (`a3f8698`).
+- Paid Codex capacity was not used. No paid SubQ model was selected.
+- Git smart HTTP was reimplemented directly on `git upload-pack|receive-pack
+  --stateless-rpc` because the runtime container's Git lacks
+  `git http-backend`; real clone, push and clone were verified.
