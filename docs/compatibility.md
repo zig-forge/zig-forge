@@ -27,6 +27,7 @@ Legend: **implemented** (exercised), **partial**, **not implemented**,
 | Wiki domain | not implemented | |
 | Dynamic frontend shell / UI slots | not implemented | Server-rendered HTML only. |
 | Native worker assignment | implemented (fake runtime) | Real branch/PR/review/merge; deterministic runtime, no LLM. |
+| OpenCode runtime | implemented (offline-tested) | Adapter for opencode v2.4.5; live run gated. |
 | Live Codex execution | blocked | Requires credentials, network, budget and explicit approval. Adapter is offline-tested only. |
 | Worker isolation (Podman) | not implemented | Local workspace executor for the trusted deterministic runtime. Codex live execution is gated; no claim of sandbox isolation. |
 | UI | partial | Login, repo list/create, code overview, issue list/detail/create/assign/comment/close, PR list/detail/diff/review/merge, worker admin. No Forgejo visual parity. |

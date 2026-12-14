@@ -194,3 +194,19 @@ Committed the prototype as `43aed4a`, then continued.
   requires explicit authorization and would replace the stable instance).
 - **Live Codex execution remains pending authorization.** Procedure:
   `docs/live-codex-trial.md`. No paid model request was made.
+
+## 2026-12-14 (Live Worker Bootstrap milestone)
+
+- Added a first-class OpenCode runtime adapter beside Codex, with the same
+  worker lifecycle, structured result, session resume, Podman executor,
+  timeout and live-authorization gate (`ZIGFORGE_ALLOW_LIVE_OPENCODE=1`).
+  Flags verified against installed `opencode v2.4.5`.
+- Built both worker images offline:
+  `localhost/zigforge-worker:codex-0.177.4-zig-0.17.1` and
+  `localhost/zigforge-worker:opencode-v2.4.5-zig-0.17.1`; each verified under
+  `--network none` with Zig 0.17.1, Git and the respective CLI.
+- Reconciled the self-hosted repository with the external history: merge
+  commit `f82e025` contains both the external commits and the independently
+  merged PR #17; pushed to `admin/zigforge`. Recovery mirror refreshed.
+- Unit tests pass (12). Live execution was NOT performed: no authorization or
+  credentials were supplied. Procedure: `docs/live-worker-trial.md`.
