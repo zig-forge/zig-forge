@@ -17,6 +17,22 @@ runtime remains the only verified runtime.
 | Live authorization gate | `ZIGFORGE_ALLOW_LIVE_CODEX=1` | `ZIGFORGE_ALLOW_LIVE_OPENCODE=1` |
 | Worker image | `localhost/zigforge-worker:codex-0.177.4-zig-0.17.1` | `localhost/zigforge-worker:opencode-v2.4.5-zig-0.17.1` |
 
+## Default worker configuration (OpenCode + SubQ Savant, free capacity)
+
+`opencode models` on this host lists both `subq/subq-savant-1.4` and
+`opencode/subq-savant-1.4-free`. Because only free capacity is authorized, the
+default worker profile is:
+
+- runtime `opencode`
+- model `opencode/subq-savant-1.4-free`
+- reasoning `high` (encoded as the `#variant` suffix when the model has no
+  variant)
+
+Do not select the paid `subq/...` model without explicit authorization.
+Worker images for OpenCode include Node/npm so workers can build the frontend
+(`npm install`, `tsc`, `vite build`); network access to the npm registry
+requires the `named` network policy rather than `none`.
+
 ## Authorization checklist
 
 1. Owner authorizes paid model requests and a budget.

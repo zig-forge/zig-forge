@@ -75,7 +75,7 @@ deploy_staging() {
   local tag=${1:?tag required}
   mkdir -p "$STAGING_DATA"
   podman rm -f zigforge-staging >/dev/null 2>&1 || true
-  podman run -d --userns keep-id --name zigforge-staging -p "127.0.0.1:$STAGING_PORT:8080" \
+  podman run -d --userns keep-id --user "$(id -u):$(id -g)" --name zigforge-staging -p "127.0.0.1:$STAGING_PORT:8080" \
     -v "$STAGING_DATA:/var/lib/zigforge" "$IMAGE_REPO:$tag" >/dev/null
   echo "staging: $IMAGE_REPO:$tag on 127.0.0.1:$STAGING_PORT"
 }
@@ -99,7 +99,7 @@ promote() {
   [ -f "$STABLE_TAG_FILE" ] && previous=$(cat "$STABLE_TAG_FILE")
   echo "${previous:-none}" > "$ROOT/var/stable-previous-tag.txt"
   podman rm -f zigforge-stable >/dev/null 2>&1 || true
-  podman run -d --userns keep-id --name zigforge-stable -p "0.0.0.0:$STABLE_PORT:8080" \
+  podman run -d --userns keep-id --user "$(id -u):$(id -g)" --name zigforge-stable -p "0.0.0.0:$STABLE_PORT:8080" \
     -v "$STABLE_DATA:/var/lib/zigforge" "$IMAGE_REPO:$tag" >/dev/null
   if ! smoke "$STABLE_PORT"; then
     echo "promotion smoke test failed; rolling back" >&2
@@ -116,7 +116,7 @@ rollback() {
   previous=$(cat "$ROOT/var/stable-previous-tag.txt" 2>/dev/null || true)
   [ -n "$previous" ] && [ "$previous" != "none" ] || { echo "no previous tag recorded" >&2; exit 1; }
   podman rm -f zigforge-stable >/dev/null 2>&1 || true
-  podman run -d --userns keep-id --name zigforge-stable -p "0.0.0.0:$STABLE_PORT:8080" \
+  podman run -d --userns keep-id --user "$(id -u):$(id -g)" --name zigforge-stable -p "0.0.0.0:$STABLE_PORT:8080" \
     -v "$STABLE_DATA:/var/lib/zigforge" "$IMAGE_REPO:$previous" >/dev/null
   echo "$previous" > "$STABLE_TAG_FILE"
   smoke "$STABLE_PORT"

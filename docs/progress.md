@@ -246,3 +246,19 @@ Committed the prototype as `43aed4a`, then continued.
   `zigforge-web.css` (2.65 kB). The kernel serves them at `/assets/` (single
   validated path segments, known content types) and the page loads them with a
   strict CSP. Container image generation also copies `web/dist`.
+
+## 2026-12-14 (live worker bootstrap: OpenCode/SubQ defaults, MCP expansion)
+
+- Default worker configuration is now OpenCode with SubQ Savant on free
+  capacity: runtime `opencode`, model `opencode/subq-savant-1.4-free`,
+  reasoning `high`. `opencode models` lists both this and the paid
+  `subq/subq-savant-1.4`; the paid id is not selected. Codex support remains
+  first-class but unused.
+- MCP toolset expanded from 14 to 25 tools: repository browsing
+  (branches/tree/file), issue editing, PR diff/reviews/review submission,
+  worker enable/disable, assignment turns (execution logs), cancel and retry.
+  Verified with curl: tools/list returns all 25.
+- OpenCode worker image build updated to include Node/npm (frontend
+  development); rebuild in progress at the end of the run.
+- MCP tunnel instructions now use a dedicated `chatgpt-mcp` identity.
+- No live OpenCode assignment was executed in this run (see final report).

@@ -31,9 +31,13 @@ implemented yet.
 
 ## Tools
 
-Kernel tools: `repo_list`, `repo_get`, `issue_list`, `issue_get`,
-`issue_create`, `issue_comment`, `issue_assign`, `issue_close`, `pull_list`,
-`pull_get`, `pull_merge`, `worker_list`, `worker_create`, `assignment_list`.
+Kernel tools (25): repository browsing (`repo_list`, `repo_get`,
+`repo_branches`, `repo_tree`, `repo_file`), issues (`issue_list`, `issue_get`,
+`issue_create`, `issue_edit`, `issue_comment`, `issue_assign`, `issue_close`),
+pull requests (`pull_list`, `pull_get`, `pull_diff`, `pull_reviews`,
+`pull_review_submit`, `pull_merge`), and workers/execution (`worker_list`,
+`worker_create`, `worker_update`, `assignment_list`, `assignment_turns`,
+`assignment_cancel`, `assignment_retry`).
 
 Component tools are registered dynamically from installed component
 manifests (`mcp_tools` in the manifest) and appear as
@@ -58,6 +62,21 @@ ChatGPT's connectors and the OpenAI Secure MCP Tunnel reach an MCP server over
 HTTPS. This gateway speaks plain HTTP and is meant to sit behind a TLS reverse
 proxy.
 
+0. Create a dedicated identity and a scoped token (never reuse a personal
+   token):
+
+   ```sh
+   zigforge user create --data-dir ./var/instance --login chatgpt-mcp --password "<random>"
+   zigforge token create --data-dir ./var/instance --login chatgpt-mcp --name chatgpt-tunnel
+   ```
+
+   The token is shown once. Store it only in the tunnel client's secret
+   configuration. The current permission model has no per-repository
+   collaborator grants: a non-admin identity can read public repositories and
+   the ones it owns, so either give `chatgpt-mcp` ownership of a dedicated
+   development repository or (documented, broader) make it an admin. OAuth 2.1
+   delegated authorization is the planned replacement.
+
 1. Expose the gateway over HTTPS on a host the tunnel can reach, e.g. a
    reverse proxy in front of `http://127.0.0.1:7878/mcp` with a valid
    certificate.
@@ -65,7 +84,20 @@ proxy.
    (<https://platform.openai.com/docs/mcp>), pointing it at the HTTPS MCP URL
    `/mcp`. Tunnel credentials stay in the tunnel client's environment, never
    in this repository.
-3. In ChatGPT, add a custom connector with that MCP URL. Because this
+3. Run the tunnel client with the credentials from the OpenAI platform docs
+   and the ZigForge bearer token in its secret store, e.g.:
+
+   ```sh
+   OPENAI_TUNNEL_ID=<tunnel-id> \
+   OPENAI_API_KEY=<openai-key> \
+   ZIGFORGE_MCP_TOKEN=<zigforge-token> \
+   <tunnel-client> --mcp-url https://forge.example/mcp \
+     --header "Authorization: Bearer $ZIGFORGE_MCP_TOKEN"
+   ```
+
+   Exact tunnel-client flags come from the pinned OpenAI documentation; they
+   are not guessed here.
+4. In ChatGPT, add a custom connector with that MCP URL. Because this
    implementation uses bearer tokens, supply the token through the connector's
    supported header/credential field if the client allows it; otherwise the
    OAuth 2.1 adapter is required (not implemented yet).

@@ -240,8 +240,8 @@ pub fn main(init: std.process.Init) !void {
         if (!std.mem.eql(u8, sub, "create")) return error.UnknownCommand;
         var data_dir: []const u8 = "./var/dev";
         var name: ?[]const u8 = null;
-        var model: []const u8 = "fake-deterministic";
-        var reasoning: []const u8 = "none";
+        var model: []const u8 = "opencode/subq-savant-1.4-free";
+        var reasoning: []const u8 = "high";
         var role: []const u8 = "Developer";
         var max_concurrent: i64 = 1;
         while (view.next()) |arg| {

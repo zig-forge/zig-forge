@@ -50,6 +50,7 @@ FROM $RUNTIME_BASE
 COPY zig-out/bin/zigforge /usr/local/bin/zigforge
 COPY zig-out/bin/zigforge-issues /usr/local/bin/zigforge-issues
 COPY zig-out/bin/zigforge-issues-alt /usr/local/bin/zigforge-issues-alt
+COPY zig-out/bin/zigforge-pullrequests /usr/local/bin/zigforge-pullrequests
 RUN addgroup -S zigforge 2>/dev/null || true; \\
     adduser -S -G zigforge zigforge 2>/dev/null || true; \\
     mkdir -p /var/lib/zigforge /srv/zigforge; \\

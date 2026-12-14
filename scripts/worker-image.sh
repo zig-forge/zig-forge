@@ -18,8 +18,15 @@ if [ "$RUNTIME" = "opencode" ]; then
   rm -rf "$CTX"; mkdir -p "$CTX/opencode" "$CTX/zig"
   cp "$OPENCODE_BIN" "$CTX/opencode/opencode"
   cp -a "$ZIG_DIR/." "$CTX/zig/"
+  NODE_IMAGE="${ZF_NODE_IMAGE:-docker.io/library/node:22.23.5-bookworm-slim}"
   cat > "$CTX/Containerfile" <<EOC
 FROM $BASE_IMAGE
+# Node/npm are needed to develop ZigForge's frontend (web/). Copied from a
+# pinned local image; both are Debian/glibc.
+COPY --from=$NODE_IMAGE /usr/local/bin/node /usr/local/bin/node
+COPY --from=$NODE_IMAGE /usr/local/bin/npm /usr/local/bin/npm
+COPY --from=$NODE_IMAGE /usr/local/bin/npx /usr/local/bin/npx
+COPY --from=$NODE_IMAGE /usr/local/lib/node_modules /usr/local/lib/node_modules
 # glibc base with Git; the pinned OpenCode binary replaces any bundled one.
 COPY zig /opt/zig
 COPY opencode /opt/opencode

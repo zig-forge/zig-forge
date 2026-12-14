@@ -155,6 +155,15 @@ pub const Engine = struct {
         self.drainQueue();
     }
 
+    pub fn cancelAssignment(self: *Engine, id: []const u8) !void {
+        try self.workers.setState(id, .cancelled, "cancelled by operator");
+    }
+
+    pub fn retryAssignment(self: *Engine, id: []const u8) !void {
+        try self.workers.setState(id, .queued, "retry requested by operator");
+        self.drainQueue();
+    }
+
     fn drainQueue(self: *Engine) void {
         var arena = std.heap.ArenaAllocator.init(self.allocator);
         defer arena.deinit();

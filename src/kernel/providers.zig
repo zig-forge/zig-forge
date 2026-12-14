@@ -73,14 +73,32 @@ pub const ProviderManager = struct {
         self.mutex.lock();
         defer self.mutex.unlock();
         const installed = try self.store.listProviderInstances(self.allocator);
+        // Resolve bare executable names next to the running kernel binary.
+        // PATH lookup is not reliable in minimal containers, and an explicit
+        // path is also what an installed layout provides.
+        var bin_dir: []const u8 = "";
+        if (std.process.executablePathAlloc(self.io, self.allocator)) |exe| {
+            if (std.fs.path.dirname(exe)) |d| bin_dir = try self.allocator.dupe(u8, d);
+        } else |_| {}
         self.entries.clearRetainingCapacity();
         for (installed) |p| {
             if (!p.approved) continue;
+            var exe: []const u8 = p.exe_path;
+            if (std.mem.indexOfScalar(u8, exe, '/') == null and bin_dir.len > 0) {
+                const candidate = try std.fmt.allocPrint(self.allocator, "{s}/{s}", .{ bin_dir, exe });
+                if (std.Io.Dir.cwd().openFile(self.io, candidate, .{})) |f| {
+                    f.close(self.io);
+                    exe = candidate;
+                } else |_| {}
+            }
+            // Runtime paths are derived from the *current* data root, never
+            // from stored absolute paths: the same data directory may be
+            // mounted at a different path (native vs container).
             try self.entries.append(self.allocator, .{
                 .id = p.id,
-                .exe = p.exe_path,
-                .socket = p.socket,
-                .db = p.db_path,
+                .exe = exe,
+                .socket = try std.fmt.allocPrint(self.allocator, "{s}/run/{s}.sock", .{ self.data_dir, p.id }),
+                .db = try std.fmt.allocPrint(self.allocator, "{s}/providers/{s}/{s}.sqlite", .{ self.data_dir, p.id, p.id }),
                 .capability = p.capability,
                 .approved = true,
             });

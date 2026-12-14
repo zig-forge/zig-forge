@@ -18,6 +18,8 @@ const routes = @import("routes.zig");
 const prc = @import("../contracts/pullrequests.zig");
 const merge_mod = @import("merge.zig");
 const Manifest = @import("manifest.zig").Manifest;
+const git = @import("../infra/git.zig");
+const rpc = @import("../infra/rpc.zig");
 
 pub const protocol_version = "2025-06-18";
 
@@ -44,6 +46,18 @@ const kernel_tools = [_]Tool{
     .{ .name = "worker_list", .description = "List virtual workers.", .schema = "{\"type\":\"object\",\"properties\":{}}", .kind = .kernel },
     .{ .name = "worker_create", .description = "Provision a virtual worker (admin only).", .schema = "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},\"role\":{\"type\":\"string\"},\"model\":{\"type\":\"string\"},\"reasoning\":{\"type\":\"string\"},\"max_concurrent\":{\"type\":\"integer\"}},\"required\":[\"name\"]}", .kind = .kernel },
     .{ .name = "assignment_list", .description = "List worker assignments and states.", .schema = "{\"type\":\"object\",\"properties\":{}}", .kind = .kernel },
+    .{ .name = "repo_branches", .description = "List branches of a repository.", .schema = "{\"type\":\"object\",\"properties\":{\"owner\":{\"type\":\"string\"},\"repo\":{\"type\":\"string\"}},\"required\":[\"owner\",\"repo\"]}", .kind = .kernel },
+    .{ .name = "repo_tree", .description = "List files at a ref.", .schema = "{\"type\":\"object\",\"properties\":{\"owner\":{\"type\":\"string\"},\"repo\":{\"type\":\"string\"},\"ref\":{\"type\":\"string\"}},\"required\":[\"owner\",\"repo\"]}", .kind = .kernel },
+    .{ .name = "repo_file", .description = "Read a file at a ref (text, bounded).", .schema = "{\"type\":\"object\",\"properties\":{\"owner\":{\"type\":\"string\"},\"repo\":{\"type\":\"string\"},\"path\":{\"type\":\"string\"},\"ref\":{\"type\":\"string\"}},\"required\":[\"owner\",\"repo\",\"path\"]}", .kind = .kernel },
+    .{ .name = "issue_edit", .description = "Edit an issue title or body.", .schema = "{\"type\":\"object\",\"properties\":{\"owner\":{\"type\":\"string\"},\"repo\":{\"type\":\"string\"},\"number\":{\"type\":\"integer\"},\"title\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"}},\"required\":[\"owner\",\"repo\",\"number\"]}", .kind = .kernel },
+    .{ .name = "pull_diff", .description = "Get the unified diff of a pull request.", .schema = "{\"type\":\"object\",\"properties\":{\"owner\":{\"type\":\"string\"},\"repo\":{\"type\":\"string\"},\"number\":{\"type\":\"integer\"}},\"required\":[\"owner\",\"repo\",\"number\"]}", .kind = .kernel },
+    .{ .name = "pull_reviews", .description = "List reviews of a pull request.", .schema = "{\"type\":\"object\",\"properties\":{\"owner\":{\"type\":\"string\"},\"repo\":{\"type\":\"string\"},\"number\":{\"type\":\"integer\"}},\"required\":[\"owner\",\"repo\",\"number\"]}", .kind = .kernel },
+    .{ .name = "pull_review_submit", .description = "Submit a PR review (approved, changes_requested, commented) with optional inline comment.", .schema = "{\"type\":\"object\",\"properties\":{\"owner\":{\"type\":\"string\"},\"repo\":{\"type\":\"string\"},\"number\":{\"type\":\"integer\"},\"state\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"},\"path\":{\"type\":\"string\"},\"line\":{\"type\":\"integer\"}},\"required\":[\"owner\",\"repo\",\"number\",\"state\"]}", .kind = .kernel },
+    .{ .name = "worker_update", .description = "Enable or disable a worker (admin only).", .schema = "{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"},\"enabled\":{\"type\":\"boolean\"}},\"required\":[\"name\",\"enabled\"]}", .kind = .kernel },
+    .{ .name = "assignment_turns", .description = "Execution history (turns) for an assignment.", .schema = "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"}},\"required\":[\"id\"]}", .kind = .kernel },
+    .{ .name = "assignment_cancel", .description = "Cancel an assignment (fences publication).", .schema = "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"}},\"required\":[\"id\"]}", .kind = .kernel },
+    .{ .name = "assignment_retry", .description = "Requeue a blocked or cancelled assignment.", .schema = "{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"}},\"required\":[\"id\"]}", .kind = .kernel },
+
 };
 
 const Request = std.http.Server.Request;
@@ -204,6 +218,73 @@ fn runTool(app: *App, a: std.mem.Allocator, principal: Principal, tool_name: []c
     if (!routes.canSee(principal, repo)) return error.NotFound;
 
     if (std.mem.eql(u8, tool_name, "repo_get")) return try stringify(a, try repoJson(a, repo));
+
+    const pr_number = argInt(args, "number") orelse return error.MissingField;
+    if (std.mem.eql(u8, tool_name, "repo_branches")) {
+        const refs = try git.runChecked(app.io, a, &.{ "git", "for-each-ref", "--format=%(refname:short) %(objectname:short)", "refs/heads" }, repo.storage_path, null);
+        return refs;
+    }
+    if (std.mem.eql(u8, tool_name, "repo_tree")) {
+        const ref = argString(args, "ref") orelse repo.default_branch;
+        return try git.lsTree(app.io, a, repo.storage_path, ref);
+    }
+    if (std.mem.eql(u8, tool_name, "repo_file")) {
+        const rel = argString(args, "path") orelse return error.MissingField;
+        if (std.mem.indexOf(u8, rel, "..") != null or rel.len == 0 or rel[0] == '/') return error.InvalidArgument;
+        const ref = argString(args, "ref") orelse repo.default_branch;
+        const spec = try std.fmt.allocPrint(a, "{s}:{s}", .{ ref, rel });
+        return try git.showFile(app.io, a, repo.storage_path, spec, 1024 * 1024);
+    }
+    if (std.mem.eql(u8, tool_name, "pull_diff")) {
+        const pr = (try app.prs.getByNumber(a, repo.id, pr_number)) orelse return error.NotFound;
+        const out = try git.run(app.io, a, &.{ "git", "diff", "--no-color", try std.fmt.allocPrint(a, "{s}...{s}", .{ pr.base_sha, pr.head_sha }) }, repo.storage_path, null);
+        return out.stdout;
+    }
+    if (std.mem.eql(u8, tool_name, "pull_reviews")) {
+        const pr = (try app.prs.getByNumber(a, repo.id, pr_number)) orelse return error.NotFound;
+        return try stringify(a, try app.prs.listReviews(a, pr.id));
+    }
+    if (std.mem.eql(u8, tool_name, "pull_review_submit")) {
+        const pr = (try app.prs.getByNumber(a, repo.id, pr_number)) orelse return error.NotFound;
+        const state_s = argString(args, "state") orelse return error.MissingField;
+        const state: prc.ReviewState = if (std.mem.eql(u8, state_s, "approved")) .approved else if (std.mem.eql(u8, state_s, "changes_requested")) .changes_requested else .commented;
+        const review = try app.prs.addReview(a, pr.id, principal.id, state, argString(args, "body") orelse "", pr.head_sha);
+        if (argString(args, "path")) |path| {
+            _ = try app.prs.addReviewComment(a, pr.id, principal.id, path, argInt(args, "line") orelse 0, "new", argString(args, "body") orelse "", pr.head_sha);
+        }
+        if (state == .changes_requested) try app.engine.onChangesRequested(pr);
+        return try stringify(a, review);
+    }
+    if (std.mem.eql(u8, tool_name, "worker_update")) {
+        if (!principal.is_admin) return error.Forbidden;
+        const enabled = if (args == .object) if (args.object.get("enabled")) |v| (v == .bool and v.bool) else return error.MissingField else return error.MissingField;
+        try app.workers.setWorkerEnabled(argString(args, "name") orelse return error.MissingField, enabled);
+        return try stringify(a, .{ .updated = true });
+    }
+    if (std.mem.eql(u8, tool_name, "assignment_turns")) {
+        return try stringify(a, try app.workers.listTurns(a, argString(args, "id") orelse return error.MissingField));
+    }
+    if (std.mem.eql(u8, tool_name, "assignment_cancel")) {
+        try app.engine.cancelAssignment(argString(args, "id") orelse return error.MissingField);
+        return try stringify(a, .{ .cancelled = true });
+    }
+    if (std.mem.eql(u8, tool_name, "assignment_retry")) {
+        try app.engine.retryAssignment(argString(args, "id") orelse return error.MissingField);
+        return try stringify(a, .{ .queued = true });
+    }
+    if (std.mem.eql(u8, tool_name, "issue_edit")) {
+        const issue = (try routes.getIssueByNumber(app, a, repo, pr_number)) orelse return error.NotFound;
+        const ctx = try routes.issueContextPublic(app, a, repo, principal, "mcp-issue-edit");
+        const value = try app.providers.call(a, repo.id, "workitems", "workitems.update", wi.UpdateInput{
+            .context = ctx,
+            .issue_id = issue.id,
+            .expected_revision = issue.revision,
+            .title = argString(args, "title"),
+            .body = argString(args, "body"),
+        });
+        return try stringify(a, try issueJson(a, try rpc.fromValue(a, wi.Issue, value)));
+    }
+
     if (std.mem.eql(u8, tool_name, "issue_list")) {
         const state: ?wi.IssueState = if (argString(args, "state")) |s| std.meta.stringToEnum(wi.IssueState, s) else null;
         return try issueListJson(a, try routes.listIssues(app, a, repo, principal, state));
@@ -216,15 +297,15 @@ fn runTool(app: *App, a: std.mem.Allocator, principal: Principal, tool_name: []c
 
     const number = argInt(args, "number") orelse return error.MissingField;
     if (std.mem.eql(u8, tool_name, "issue_get")) {
-        const issue = (try routes.getIssueByNumber(app, a, repo, number)) orelse return error.NotFound;
+        const issue = (try routes.getIssueByNumber(app, a, repo, pr_number)) orelse return error.NotFound;
         return try stringify(a, try issueJson(a, issue));
     }
     if (std.mem.eql(u8, tool_name, "issue_comment")) {
-        const issue = (try routes.getIssueByNumber(app, a, repo, number)) orelse return error.NotFound;
+        const issue = (try routes.getIssueByNumber(app, a, repo, pr_number)) orelse return error.NotFound;
         return try stringify(a, try routes.commentIssue(app, a, repo, principal, issue, argString(args, "body") orelse return error.MissingField));
     }
     if (std.mem.eql(u8, tool_name, "issue_assign")) {
-        const issue = (try routes.getIssueByNumber(app, a, repo, number)) orelse return error.NotFound;
+        const issue = (try routes.getIssueByNumber(app, a, repo, pr_number)) orelse return error.NotFound;
         var ids = std.ArrayList([]const u8).empty;
         if (args == .object) if (args.object.get("assignees")) |as| if (as == .array) {
             for (as.array.items) |item| if (item == .string) {
@@ -235,7 +316,7 @@ fn runTool(app: *App, a: std.mem.Allocator, principal: Principal, tool_name: []c
         return try stringify(a, try issueJson(a, try routes.assignIssue(app, a, repo, principal, issue, ids.items)));
     }
     if (std.mem.eql(u8, tool_name, "issue_close")) {
-        const issue = (try routes.getIssueByNumber(app, a, repo, number)) orelse return error.NotFound;
+        const issue = (try routes.getIssueByNumber(app, a, repo, pr_number)) orelse return error.NotFound;
         return try stringify(a, try issueJson(a, try routes.setIssueState(app, a, repo, principal, issue, true)));
     }
     if (std.mem.eql(u8, tool_name, "pull_get")) {

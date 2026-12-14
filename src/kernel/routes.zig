@@ -166,6 +166,10 @@ const IssueResult = struct {
     provider_id: []const u8,
 };
 
+pub fn issueContextPublic(app: *App, a: std.mem.Allocator, repo: Repository, actor: Principal, key: []const u8) !wi.Context {
+    return issueContext(app, a, repo, actor, key);
+}
+
 fn issueContext(app: *App, a: std.mem.Allocator, repo: Repository, actor: Principal, key: []const u8) !wi.Context {
     const idem = try std.fmt.allocPrint(a, "{s}-{s}-{d}", .{ key, actor.id, std.Io.Timestamp.now(app.io, .awake).nanoseconds });
     return .{
