@@ -277,3 +277,14 @@ Committed the prototype as `43aed4a`, then continued.
 - Git smart HTTP was reimplemented directly on `git upload-pack|receive-pack
   --stateless-rpc` because the runtime container's Git lacks
   `git http-backend`; real clone, push and clone were verified.
+- Self-hosted `admin/zigforge` synchronized (fast-forward) with the current
+  implementation; independent mirror refreshed. Existing history, including
+  the merged PR #17, is preserved.
+- Dedicated MCP identity `chatgpt-mcp` created on the stable instance; its
+  scoped bearer token is stored in `var/chatgpt-mcp-token.txt` (mode 600,
+  gitignored). It is currently an instance admin because the permission model
+  has no per-repository collaborator grants yet (documented risk; OAuth 2.1
+  delegated scopes are the planned replacement).
+- Container deployment: `zigforge:dev` promoted to stable (`0.0.0.0:7878`)
+  after staging and stable smoke tests passed. Git smart HTTP, providers and
+  MCP were verified in the deployed container.
