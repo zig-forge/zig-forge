@@ -22,9 +22,21 @@ pub const Task = struct {
     model: []const u8 = "unverified",
     reasoning: []const u8 = "unverified",
     session_ref: ?[]const u8 = null,
+    timeout_seconds: u32 = 1800,
+    /// When set, Codex runs inside a rootless Podman container instead of
+    /// directly on the host.
+    executor: ?ExecutorConfig = null,
 };
 
-pub const CodexError = error{ UnverifiedModel, UnverifiedReasoning, NoStructuredResult, CodexFailed, LiveExecutionNotAuthorized };
+pub const ExecutorConfig = struct {
+    image: []const u8,
+    network: @import("executor.zig").NetworkPolicy = .none,
+    network_name: []const u8 = "podman",
+    limits: @import("executor.zig").Limits = .{},
+    env: []const @import("executor.zig").EnvVar = &.{},
+};
+
+pub const CodexError = error{ UnverifiedModel, UnverifiedReasoning, NoStructuredResult, CodexFailed, LiveExecutionNotAuthorized, TimedOut };
 
 pub fn buildPrompt(a: std.mem.Allocator, task: Task) ![]u8 {
     return std.fmt.allocPrint(a,
@@ -109,12 +121,41 @@ pub fn run(io: std.Io, a: std.mem.Allocator, workspace: []const u8, task: Task) 
         try argv.appendSlice(a, &.{ "-c", try std.fmt.allocPrint(a, "model_reasoning_effort=\"{s}\"", .{task.reasoning}) });
     }
     try argv.append(a, prompt);
-    const out = try std.process.run(a, io, .{
+    if (task.executor) |ex| {
+        // Inside the container the workspace is mounted at /workspace.
+        for (argv.items, 0..) |arg, i| {
+            if (std.mem.eql(u8, arg, workspace)) argv.items[i] = "/workspace";
+        }
+        const executor = @import("executor.zig");
+        const result = try executor.run(io, a, .{
+            .image = ex.image,
+            .network = ex.network,
+            .network_name = ex.network_name,
+            .limits = .{
+                .cpus = ex.limits.cpus,
+                .memory_mib = ex.limits.memory_mib,
+                .pids = ex.limits.pids,
+                .timeout_seconds = task.timeout_seconds,
+                .workspace_mib = ex.limits.workspace_mib,
+            },
+            .env = ex.env,
+        }, workspace, argv.items);
+        if (!result.term.success()) {
+            std.log.err("codex in sandbox failed: {s}", .{result.stderr[0..@min(result.stderr.len, 2000)]});
+            return CodexError.CodexFailed;
+        }
+        return parseEvents(a, result.stdout);
+    }
+    const out = std.process.run(a, io, .{
         .argv = argv.items,
         .cwd = .{ .path = workspace },
         .stdout_limit = .limited(8 * 1024 * 1024),
         .stderr_limit = .limited(1024 * 1024),
-    });
+        .timeout = .{ .duration = .{ .raw = .fromSeconds(task.timeout_seconds), .clock = .awake } },
+    }) catch |err| switch (err) {
+        error.Timeout => return CodexError.TimedOut,
+        else => return err,
+    };
     if (!out.term.success()) {
         std.log.err("codex exec failed: {s}", .{out.stderr[0..@min(out.stderr.len, 2000)]});
         return CodexError.CodexFailed;

@@ -27,6 +27,20 @@ fn authenticate(app: *App, a: std.mem.Allocator, req: *Request) !?Principal {
     return null;
 }
 
+const FeederArgs = struct {
+    io: std.Io,
+    body: []const u8,
+    child_stdin: std.Io.File,
+};
+
+fn feedMemory(args: FeederArgs) void {
+    var buf: [16 * 1024]u8 = undefined;
+    var writer = args.child_stdin.writer(args.io, &buf);
+    writer.interface.writeAll(args.body) catch {};
+    writer.interface.flush() catch {};
+    args.child_stdin.close(args.io);
+}
+
 pub fn handle(app: *App, req: *Request, a: std.mem.Allocator, path: []const u8, query: []const u8) !void {
     const marker = std.mem.indexOf(u8, path, ".git/") orelse return httpd.respondText(req, .not_found, "not a git path");
     const prefix = path[1..marker]; // owner/repo
@@ -47,20 +61,6 @@ pub fn handle(app: *App, req: *Request, a: std.mem.Allocator, path: []const u8, 
     }
 
     try runBackend(app, req, a, repo, rest, query, principal);
-}
-
-const FeederArgs = struct {
-    io: std.Io,
-    request_reader: *std.Io.Reader,
-    child_stdin: std.Io.File,
-};
-
-fn feedBody(args: FeederArgs) void {
-    var buf: [16 * 1024]u8 = undefined;
-    var writer = args.child_stdin.writer(args.io, &buf);
-    _ = args.request_reader.streamRemaining(&writer.interface) catch 0;
-    writer.interface.flush() catch {};
-    args.child_stdin.close(args.io);
 }
 
 fn runBackend(
@@ -91,30 +91,38 @@ fn runBackend(
     if (req.head.content_type) |ct| try env.put("CONTENT_TYPE", ct);
     if (hu.headerValue(req.head_buffer, "git-protocol")) |gp| try env.put("GIT_PROTOCOL", gp);
 
+    // The request body is read completely before the backend starts. Reading
+    // it concurrently with streaming the response deadlocked under concurrent
+    // pushes. Bounded in memory for this prototype (documented limit).
+    const max_body: usize = 512 * 1024 * 1024;
+    var body_mem: ?[]u8 = null;
+    if (req.head.method == .POST) {
+        if (req.head.content_length) |len| if (len > max_body) return error.BodyTooLarge;
+        var body_buf: [16 * 1024]u8 = undefined;
+        const body_reader = if (req.head.expect != null)
+            try req.readerExpectContinue(&body_buf)
+        else
+            req.readerExpectNone(&body_buf);
+        body_mem = try body_reader.allocRemaining(a, .limited(max_body));
+    }
+
     var child = try std.process.spawn(io, .{
         .argv = &.{ "git", "http-backend" },
         .environ_map = &env,
-        .stdin = .pipe,
+        .stdin = if (body_mem != null) .pipe else .ignore,
         .stdout = .pipe,
         .stderr = .inherit,
     });
     defer child.kill(io);
 
-    var body_buf: [16 * 1024]u8 = undefined;
-    const has_body = req.head.method == .POST;
     var feeder: ?std.Thread = null;
-    if (has_body) {
-        const body_reader = if (req.head.expect != null)
-            try req.readerExpectContinue(&body_buf)
-        else
-            req.readerExpectNone(&body_buf);
-        feeder = try std.Thread.spawn(.{}, feedBody, .{FeederArgs{
+    if (body_mem) |body| {
+        feeder = try std.Thread.spawn(.{}, feedMemory, .{ FeederArgs{
             .io = io,
-            .request_reader = body_reader,
+            .body = body,
             .child_stdin = child.stdin.?,
-        }});
+        } });
     } else {
-        child.stdin.?.close(io);
         child.stdin = null;
     }
 

@@ -1,15 +1,23 @@
-//! Provider registry, supervision and RPC dispatch.
+//! Provider registry, supervision, capability negotiation and RPC dispatch.
+//!
+//! Installed components are recorded in the kernel database (manifest,
+//! executable, socket, data path, approved capability). Adding a component is
+//! an operator action through the CLI/API, never a kernel source change.
 
 const std = @import("std");
-const sync = @import("../infra/sync.zig");
 const Store = @import("store.zig").Store;
+const ProviderInstance = @import("store.zig").ProviderInstance;
 const rpc = @import("../infra/rpc.zig");
+const wi = @import("../contracts/workitems.zig");
 
 pub const ProviderEntry = struct {
     id: []const u8,
     exe: []const u8,
     socket: []const u8,
     db: []const u8,
+    capability: []const u8,
+    approved: bool,
+    negotiated: bool = false,
     child: ?std.process.Child = null,
     healthy: bool = false,
 };
@@ -18,9 +26,12 @@ pub const ProviderManager = struct {
     io: std.Io,
     allocator: std.mem.Allocator,
     store: *Store,
-    entries: []ProviderEntry,
-    mutex: sync.Mutex = .{},
+    data_dir: []const u8,
+    entries: std.ArrayList(ProviderEntry),
+    mutex: @import("../infra/sync.zig").Mutex = .{},
 
+    /// Seeds the bundled default providers if absent and loads every approved
+    /// provider from the registry.
     pub fn init(
         io: std.Io,
         allocator: std.mem.Allocator,
@@ -32,38 +43,59 @@ pub const ProviderManager = struct {
     ) !ProviderManager {
         const run_dir = try std.fmt.allocPrint(allocator, "{s}/run", .{data_dir});
         try std.Io.Dir.cwd().createDirPath(io, run_dir);
-        var entries = try allocator.alloc(ProviderEntry, 2);
-        entries[0] = .{
-            .id = "builtin.issues",
-            .exe = issues_exe,
-            .socket = try std.fmt.allocPrint(allocator, "{s}/issues.sock", .{run_dir}),
-            .db = try std.fmt.allocPrint(allocator, "{s}/providers/issues/issues.sqlite", .{data_dir}),
-        };
-        entries[1] = .{
-            .id = "example.issues-alt",
-            .exe = issues_alt_exe,
-            .socket = try std.fmt.allocPrint(allocator, "{s}/issues-alt.sock", .{run_dir}),
-            .db = try std.fmt.allocPrint(allocator, "{s}/providers/issues-alt/issues-alt.sqlite", .{data_dir}),
-        };
+        try seedBundled(allocator, store, data_dir, "builtin.issues", issues_exe, "workitems",
+            \\{"manifest_version":1,"id":"builtin.issues","version":"0.1.0","protocol":{"major":1,"minor":0},"provides":[{"capability":"workitems","major":1,"minor":0}],"entrypoint":"zigforge-issues","transport":"unix-jsonrpc","permissions":["repo.metadata.read","workitems.own.read","workitems.own.write"],"data_schema":1}
+        );
+        try seedBundled(allocator, store, data_dir, "example.issues-alt", issues_alt_exe, "workitems",
+            \\{"manifest_version":1,"id":"example.issues-alt","version":"0.1.0","protocol":{"major":1,"minor":0},"provides":[{"capability":"workitems","major":1,"minor":0}],"entrypoint":"zigforge-issues-alt","transport":"unix-jsonrpc","permissions":["repo.metadata.read","workitems.own.read","workitems.own.write"],"data_schema":1}
+        );
         try store.setBinding("instance", "workitems", default_provider);
         try store.setBinding("instance", "pullrequests", "builtin.pullrequests");
         try store.setBinding("instance", "workers", "builtin.workers");
-        return .{ .io = io, .allocator = allocator, .store = store, .entries = entries };
+
+        var self = ProviderManager{
+            .io = io,
+            .allocator = allocator,
+            .store = store,
+            .data_dir = data_dir,
+            .entries = std.ArrayList(ProviderEntry).empty,
+        };
+        try self.reload();
+        return self;
+    }
+
+    /// (Re)loads approved provider instances from the registry.
+    pub fn reload(self: *ProviderManager) !void {
+        self.mutex.lock();
+        defer self.mutex.unlock();
+        const installed = try self.store.listProviderInstances(self.allocator);
+        self.entries.clearRetainingCapacity();
+        for (installed) |p| {
+            if (!p.approved) continue;
+            try self.entries.append(self.allocator, .{
+                .id = p.id,
+                .exe = p.exe_path,
+                .socket = p.socket,
+                .db = p.db_path,
+                .capability = p.capability,
+                .approved = true,
+            });
+        }
     }
 
     fn find(self: *ProviderManager, id: []const u8) ?*ProviderEntry {
-        for (self.entries) |*e| if (std.mem.eql(u8, e.id, id)) return e;
+        for (self.entries.items) |*e| if (std.mem.eql(u8, e.id, id)) return e;
         return null;
     }
 
     pub fn startAll(self: *ProviderManager) !void {
-        for (self.entries) |*e| self.start(e) catch |err| {
+        for (self.entries.items) |*e| self.start(e) catch |err| {
             std.log.warn("provider {s} failed to start: {s}", .{ e.id, @errorName(err) });
         };
     }
 
     pub fn stopAll(self: *ProviderManager) void {
-        for (self.entries) |*e| self.stop(e);
+        for (self.entries.items) |*e| self.stop(e);
     }
 
     fn start(self: *ProviderManager, entry: *ProviderEntry) !void {
@@ -71,8 +103,9 @@ pub const ProviderManager = struct {
         defer self.mutex.unlock();
         if (entry.child != null and entry.healthy) return;
         if (entry.child) |*c| {
+            // kill() terminates and reaps the child; calling wait() after it
+            // would assert because the handle is already released.
             c.kill(self.io);
-            _ = c.wait(self.io) catch {};
             entry.child = null;
         }
         if (std.mem.lastIndexOfScalar(u8, entry.db, '/')) |idx| {
@@ -87,7 +120,7 @@ pub const ProviderManager = struct {
         });
         entry.child = child;
         entry.healthy = false;
-        // Wait for the socket to accept connections.
+        entry.negotiated = false;
         var attempts: usize = 0;
         while (attempts < 100) : (attempts += 1) {
             const address = std.Io.net.UnixAddress.init(entry.socket) catch return error.SocketPathTooLong;
@@ -104,19 +137,45 @@ pub const ProviderManager = struct {
 
     fn stop(self: *ProviderManager, entry: *ProviderEntry) void {
         if (entry.child) |*c| {
+            // kill() terminates and reaps the child; calling wait() after it
+            // would assert because the handle is already released.
             c.kill(self.io);
-            _ = c.wait(self.io) catch {};
             entry.child = null;
         }
         entry.healthy = false;
+        entry.negotiated = false;
+    }
+
+    /// Verifies protocol compatibility and the declared capability through the
+    /// provider's own handshake before routing any domain call.
+    fn negotiate(self: *ProviderManager, entry: *ProviderEntry, client: *rpc.Client) !void {
+        if (entry.negotiated) return;
+        const hello_val = try client.call("provider.hello", .{});
+        var arena = std.heap.ArenaAllocator.init(self.allocator);
+        defer arena.deinit();
+        const hello = try rpc.fromValue(arena.allocator(), wi.HelloResult, hello_val);
+        if (hello.protocol.major != 1) return error.IncompatibleProtocol;
+        if (!std.mem.eql(u8, hello.name, entry.id)) return error.ProviderIdentityMismatch;
+        var has_capability = false;
+        for (hello.capabilities) |cap| {
+            if (std.mem.startsWith(u8, cap, entry.capability)) has_capability = true;
+        }
+        if (!has_capability) return error.CapabilityNotProvided;
+        entry.negotiated = true;
     }
 
     pub fn callOn(self: *ProviderManager, allocator: std.mem.Allocator, provider_id: []const u8, method: []const u8, params: anytype) !std.json.Value {
         const entry = self.find(provider_id) orelse return error.ProviderNotInstalled;
         try self.start(entry);
         var client = rpc.Client.init(self.io, allocator, entry.socket);
+        self.negotiate(entry, &client) catch |err| {
+            entry.healthy = false;
+            entry.negotiated = false;
+            return err;
+        };
         const result = client.call(method, params) catch |err| {
             entry.healthy = false;
+            entry.negotiated = false;
             return err;
         };
         return result;
@@ -131,4 +190,31 @@ pub const ProviderManager = struct {
         const binding = (try self.store.getBinding(allocator, repo_id, capability)) orelse return error.ProviderNotBound;
         return binding.provider_id;
     }
+
+    pub fn listInstances(self: *ProviderManager, a: std.mem.Allocator) ![]ProviderInstance {
+        return self.store.listProviderInstances(a);
+    }
 };
+
+fn seedBundled(
+    a: std.mem.Allocator,
+    store: *Store,
+    data_dir: []const u8,
+    id: []const u8,
+    exe: []const u8,
+    capability: []const u8,
+    manifest: []const u8,
+) !void {
+    if (try store.getProviderInstance(a, id) != null) return;
+    try store.upsertProviderInstance(
+        a,
+        id,
+        "0.1.0",
+        exe,
+        try std.fmt.allocPrint(a, "{s}/run/{s}.sock", .{ data_dir, id }),
+        try std.fmt.allocPrint(a, "{s}/providers/{s}/{s}.sqlite", .{ data_dir, id, id }),
+        capability,
+        manifest,
+        true,
+    );
+}

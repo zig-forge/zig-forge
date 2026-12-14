@@ -7,6 +7,8 @@ const WorkerStore = @import("workers/store.zig").Store;
 const git = @import("infra/git.zig");
 const uuid = @import("infra/uuid.zig");
 const policy = @import("kernel/policy.zig");
+const Manifest = @import("kernel/manifest.zig").Manifest;
+const executor = @import("workers/executor.zig");
 
 const ArgsView = struct {
     args: []const [:0]const u8,
@@ -158,8 +160,54 @@ pub fn main(init: std.process.Init) !void {
 
     if (std.mem.eql(u8, command, "provider")) {
         const sub = view.next() orelse return error.MissingCommand;
-        if (!std.mem.eql(u8, sub, "bind")) return error.UnknownCommand;
         var data_dir: []const u8 = "./var/dev";
+        if (std.mem.eql(u8, sub, "install")) {
+            var manifest_path: ?[]const u8 = null;
+            var exe_path: ?[]const u8 = null;
+            var approve = true;
+            while (view.next()) |arg| {
+                if (std.mem.eql(u8, arg, "--data-dir")) data_dir = try view.value()
+                else if (std.mem.eql(u8, arg, "--manifest")) manifest_path = try view.value()
+                else if (std.mem.eql(u8, arg, "--exe")) exe_path = try view.value()
+                else if (std.mem.eql(u8, arg, "--no-approve")) approve = false
+                else return error.UnknownFlag;
+            }
+            const manifest = try Manifest.load(cli_a, manifest_path orelse return error.MissingManifest, io);
+            const exe = exe_path orelse manifest.entrypoint;
+            const manifest_bytes = try std.Io.Dir.cwd().readFileAlloc(io, manifest_path.?, cli_a, .limited(1024 * 1024));
+            const path = try std.fmt.allocPrint(cli_a, "{s}/kernel.sqlite", .{data_dir});
+            var store = try Store.open(io, cli_a, path);
+            defer store.close();
+            try store.upsertProviderInstance(
+                cli_a,
+                manifest.id,
+                manifest.version,
+                exe,
+                try std.fmt.allocPrint(cli_a, "{s}/run/{s}.sock", .{ data_dir, manifest.id }),
+                try std.fmt.allocPrint(cli_a, "{s}/providers/{s}/{s}.sqlite", .{ data_dir, manifest.id, manifest.id }),
+                manifest.provides[0].capability,
+                manifest_bytes,
+                approve,
+            );
+            try stdout.interface.print("installed {s} {s} ({s}){s}\n", .{ manifest.id, manifest.version, exe, if (approve) "" else " [not approved]" });
+            try stdout.interface.flush();
+            return;
+        }
+        if (std.mem.eql(u8, sub, "list")) {
+            while (view.next()) |arg| {
+                if (std.mem.eql(u8, arg, "--data-dir")) data_dir = try view.value() else return error.UnknownFlag;
+            }
+            const path = try std.fmt.allocPrint(cli_a, "{s}/kernel.sqlite", .{data_dir});
+            var store = try Store.open(io, cli_a, path);
+            defer store.close();
+            const list = try store.listProviderInstances(cli_a);
+            for (list) |p| {
+                try stdout.interface.print("{s}\t{s}\t{s}\t{s}\n", .{ p.id, p.version, p.capability, if (p.approved) "approved" else "pending" });
+            }
+            try stdout.interface.flush();
+            return;
+        }
+        if (!std.mem.eql(u8, sub, "bind")) return error.UnknownCommand;
         var repo_spec: ?[]const u8 = null;
         var capability: []const u8 = "workitems";
         var provider_id: []const u8 = "builtin.issues";
@@ -173,14 +221,11 @@ pub fn main(init: std.process.Init) !void {
         const path = try std.fmt.allocPrint(cli_a, "{s}/kernel.sqlite", .{data_dir});
         var store = try Store.open(io, cli_a, path);
         defer store.close();
-        var arena = std.heap.ArenaAllocator.init(cli_a);
-        defer arena.deinit();
-        const a = arena.allocator();
         var scope: []const u8 = "instance";
         if (repo_spec) |spec| {
             const slash = std.mem.indexOfScalar(u8, spec, '/') orelse return error.BadRepoSpec;
-            const repo = (try store.findRepository(a, spec[0..slash], spec[slash + 1 ..])) orelse return error.RepoNotFound;
-            scope = try std.fmt.allocPrint(a, "repo:{s}", .{repo.id});
+            const repo = (try store.findRepository(cli_a, spec[0..slash], spec[slash + 1 ..])) orelse return error.RepoNotFound;
+            scope = try std.fmt.allocPrint(cli_a, "repo:{s}", .{repo.id});
         }
         try store.setBinding(scope, capability, provider_id);
         try stdout.interface.print("bound {s}/{s} = {s}\n", .{ scope, capability, provider_id });
@@ -222,6 +267,58 @@ pub fn main(init: std.process.Init) !void {
         try stdout.interface.print("created worker {s} ({s})\n", .{ w.name, w.id });
         try stdout.interface.flush();
         return;
+    }
+
+    if (std.mem.eql(u8, command, "sandbox-run")) {
+        var image: []const u8 = "";
+        var workspace: []const u8 = ".";
+        var network: []const u8 = "none";
+        var timeout_s: u32 = 300;
+        var cpus: f64 = 1;
+        var memory: u32 = 1024;
+        var pids: u32 = 128;
+        var command_args = std.ArrayList([]const u8).empty;
+        var after_separator = false;
+        while (view.next()) |arg| {
+            if (after_separator) {
+                try command_args.append(cli_a, arg);
+                continue;
+            }
+            if (std.mem.eql(u8, arg, "--")) {
+                after_separator = true;
+            } else if (std.mem.eql(u8, arg, "--image")) image = try view.value()
+            else if (std.mem.eql(u8, arg, "--workspace")) workspace = try view.value()
+            else if (std.mem.eql(u8, arg, "--network")) network = try view.value()
+            else if (std.mem.eql(u8, arg, "--timeout")) timeout_s = try std.fmt.parseInt(u32, try view.value(), 10)
+            else if (std.mem.eql(u8, arg, "--cpus")) cpus = try std.fmt.parseFloat(f64, try view.value())
+            else if (std.mem.eql(u8, arg, "--memory-mib")) memory = try std.fmt.parseInt(u32, try view.value(), 10)
+            else if (std.mem.eql(u8, arg, "--pids")) pids = try std.fmt.parseInt(u32, try view.value(), 10)
+            else return error.UnknownFlag;
+        }
+        if (command_args.items.len == 0) return error.MissingCommand;
+        const net_policy = try executor.NetworkPolicy.parse(network);
+        const result = executor.run(io, cli_a, .{
+            .image = image,
+            .network = net_policy,
+            .limits = .{ .cpus = cpus, .memory_mib = memory, .pids = pids, .timeout_seconds = timeout_s },
+        }, workspace, command_args.items) catch |err| switch (err) {
+            executor.ExecutorError.Timeout => {
+                try stdout.interface.writeAll("TIMEOUT\n");
+                try stdout.interface.flush();
+                std.process.exit(124);
+            },
+            else => return err,
+        };
+        try stdout.interface.writeAll(result.stdout);
+        try stdout.interface.flush();
+        var errw = std.Io.File.stderr().writer(io, &.{});
+        try errw.interface.writeAll(result.stderr);
+        try errw.interface.flush();
+        const code: u8 = switch (result.term) {
+            .exited => |c| c,
+            else => 125,
+        };
+        std.process.exit(code);
     }
 
     if (std.mem.eql(u8, command, "hook-check")) {

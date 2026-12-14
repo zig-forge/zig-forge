@@ -19,6 +19,19 @@ const git_http = @import("git_http.zig");
 
 const Request = std.http.Server.Request;
 
+/// Errors that mean a replaceable component is down, not that the kernel is
+/// broken. They map to 503 so clients can distinguish the two.
+pub fn isUnavailable(err: anyerror) bool {
+    return switch (err) {
+        error.ProviderNotInstalled, error.ProviderNotBound, error.ConnectionRefused,
+        error.FileNotFound, error.RpcError, error.ProtocolError, error.ProviderStartTimeout,
+        error.IncompatibleProtocol, error.CapabilityNotProvided, error.ProviderIdentityMismatch,
+        error.Unavailable,
+        => true,
+        else => false,
+    };
+}
+
 pub fn handle(app: *App, req: *Request, a: std.mem.Allocator) !void {
     const target = req.head.target;
     const path_end = std.mem.indexOfScalar(u8, target, '?') orelse target.len;

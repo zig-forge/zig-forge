@@ -54,8 +54,13 @@ fn handleConnection(app: *App, stream: std.Io.net.Stream) void {
         var arena = std.heap.ArenaAllocator.init(app.allocator);
         defer arena.deinit();
         routes.handle(app, &req, arena.allocator()) catch |err| {
-            std.log.warn("request failed: {s}", .{@errorName(err)});
-            req.respond("internal error", .{ .status = .internal_server_error }) catch {};
+            if (routes.isUnavailable(err)) {
+                std.log.warn("component unavailable: {s}", .{@errorName(err)});
+                req.respond("component unavailable", .{ .status = .service_unavailable }) catch {};
+            } else {
+                std.log.warn("request failed: {s}", .{@errorName(err)});
+                req.respond("internal error", .{ .status = .internal_server_error }) catch {};
+            }
             return;
         };
         if (!req.head.keep_alive) return;

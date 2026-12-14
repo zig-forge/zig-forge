@@ -49,6 +49,18 @@ pub const Binding = struct {
     generation: i64,
 };
 
+pub const ProviderInstance = struct {
+    id: []const u8,
+    version: []const u8,
+    exe_path: []const u8,
+    socket: []const u8,
+    db_path: []const u8,
+    capability: []const u8,
+    manifest: []const u8,
+    approved: bool,
+    created_at: []const u8,
+};
+
 pub const Event = struct {
     seq: i64,
     event_id: []const u8,
@@ -133,6 +145,12 @@ pub const Store = struct {
             \\);
             \\CREATE TABLE IF NOT EXISTS idempotency (
             \\  key TEXT PRIMARY KEY, result TEXT NOT NULL, created_at TEXT NOT NULL
+            \\);
+            \\CREATE TABLE IF NOT EXISTS provider_instances (
+            \\  id TEXT PRIMARY KEY, version TEXT NOT NULL, exe_path TEXT NOT NULL,
+            \\  socket TEXT NOT NULL, db_path TEXT NOT NULL, capability TEXT NOT NULL,
+            \\  manifest TEXT NOT NULL, approved INTEGER NOT NULL DEFAULT 0,
+            \\  created_at TEXT NOT NULL
             \\);
         );
     }
@@ -522,6 +540,60 @@ pub const Store = struct {
         return list.toOwnedSlice(allocator);
     }
 
+    // ---- provider registry ----------------------------------------------
+
+    pub fn upsertProviderInstance(
+        self: *Store,
+        a: std.mem.Allocator,
+        id: []const u8,
+        version: []const u8,
+        exe_path: []const u8,
+        socket: []const u8,
+        db_path: []const u8,
+        capability: []const u8,
+        manifest: []const u8,
+        approved: bool,
+    ) !void {
+        self.mutex.lock();
+        defer self.mutex.unlock();
+        const now = time.nowRfc3339(self.io);
+        var st = try self.db.prepare(
+            "INSERT INTO provider_instances (id, version, exe_path, socket, db_path, capability, manifest, approved, created_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9) ON CONFLICT(id) DO UPDATE SET version=excluded.version, exe_path=excluded.exe_path, socket=excluded.socket, db_path=excluded.db_path, capability=excluded.capability, manifest=excluded.manifest, approved=excluded.approved",
+        );
+        defer st.finalize();
+        try st.bindText(1, id);
+        try st.bindText(2, version);
+        try st.bindText(3, exe_path);
+        try st.bindText(4, socket);
+        try st.bindText(5, db_path);
+        try st.bindText(6, capability);
+        try st.bindText(7, manifest);
+        try st.bindInt(8, if (approved) 1 else 0);
+        try st.bindText(9, &now);
+        _ = try st.step();
+        _ = a;
+    }
+
+    pub fn getProviderInstance(self: *Store, a: std.mem.Allocator, id: []const u8) !?ProviderInstance {
+        self.mutex.lock();
+        defer self.mutex.unlock();
+        var st = try self.db.prepare("SELECT id, version, exe_path, socket, db_path, capability, manifest, approved, created_at FROM provider_instances WHERE id = ?1");
+        defer st.finalize();
+        try st.bindText(1, id);
+        if (!try st.step()) return null;
+        return try providerFromRow(&st, a);
+    }
+
+    pub fn listProviderInstances(self: *Store, a: std.mem.Allocator) ![]ProviderInstance {
+        self.mutex.lock();
+        defer self.mutex.unlock();
+        var st = try self.db.prepare("SELECT id, version, exe_path, socket, db_path, capability, manifest, approved, created_at FROM provider_instances ORDER BY id");
+        defer st.finalize();
+        var out = std.ArrayList(ProviderInstance).empty;
+        while (try st.step()) try out.append(a, try providerFromRow(&st, a));
+        return out.toOwnedSlice(a);
+    }
+
     // ---- events and audit ------------------------------------------------
 
     pub fn appendEvent(
@@ -627,6 +699,20 @@ pub const Store = struct {
         return self.db.changes() == 1;
     }
 };
+
+fn providerFromRow(st: *sqlite.Stmt, allocator: std.mem.Allocator) !ProviderInstance {
+    return .{
+        .id = try allocator.dupe(u8, st.columnText(0)),
+        .version = try allocator.dupe(u8, st.columnText(1)),
+        .exe_path = try allocator.dupe(u8, st.columnText(2)),
+        .socket = try allocator.dupe(u8, st.columnText(3)),
+        .db_path = try allocator.dupe(u8, st.columnText(4)),
+        .capability = try allocator.dupe(u8, st.columnText(5)),
+        .manifest = try allocator.dupe(u8, st.columnText(6)),
+        .approved = st.columnInt(7) == 1,
+        .created_at = try allocator.dupe(u8, st.columnText(8)),
+    };
+}
 
 fn principalFromRow(st: *sqlite.Stmt, allocator: std.mem.Allocator) !Principal {
     return .{

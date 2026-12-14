@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "forgejo": {
+    "commit": "764c11b45e8ea13965507a581094dbd9193449f4",
+    "describe": "v18.0.0-dev-408-g764c11b45e",
+    "source": "codeberg.org/forgejo/forgejo",
+    "local_path": "temp/forgejo",
+    "license": "GPL-3.0-or-later",
+    "spec_requested_baseline": "v15.0.13",
+    "resolution": "The local checkout is v18.0.0-dev. No network access is assumed, so v15.0.13 could not be fetched. All behavioral observations are against this commit and are labeled as such."
+  },
+  "zig": {
+    "version": "0.17.1",
+    "path": ".zig/zig-x86_64-linux-0.17.1/zig",
+    "sha256_prefix": "58959f01285c05a7"
+  },
+  "git": {
+    "host_version": "2.47.3",
+    "container_version": "2.52.0"
+  },
+  "recorded_at": "2026-12-14"
+}
