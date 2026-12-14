@@ -22,6 +22,10 @@ Legend: **implemented** (exercised), **partial**, **not implemented**,
 | Issue/PR shared numbering | implemented | Kernel owns one per-repo sequence and typed locators, like upstream's shared `issue` numbering. |
 | Replaceable issue provider | implemented | Two separately built executables, independent DBs, export/import and binding switch. |
 | PR domain externalization | implemented | `zigforge-pullrequests` child process; PR endpoint 503 during outage while issues/Git stay up (resilience suite). |
+<<<<<<< HEAD
+=======
+| Self-hosting | implemented | ZigForge source hosted in its own instance; deterministic issue→PR→review→merge loop verified. |
+>>>>>>> main
 | Worker domain externalization | not implemented | Worker provider remains in-process with its own DB; admin CLI opens it directly. |
 | Wiki domain | not implemented | |
 | Dynamic frontend shell / UI slots | not implemented | Server-rendered HTML only. |

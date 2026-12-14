@@ -12,4 +12,5 @@ test {
     _ = @import("workers/store.zig");
     _ = @import("workers/runtime_fake.zig");
     _ = @import("workers/runtime_codex.zig");
+    _ = @import("workers/runtime_opencode.zig");
 }

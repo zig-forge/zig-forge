@@ -19,6 +19,7 @@ const rpc = @import("../infra/rpc.zig");
 const wi = @import("../contracts/workitems.zig");
 const fake = @import("runtime_fake.zig");
 const codex = @import("runtime_codex.zig");
+const opencode = @import("runtime_opencode.zig");
 const faults = @import("../infra/faults.zig");
 
 const TurnMode = enum { initial, review_fix, clarification_answer };
@@ -338,7 +339,30 @@ pub const Engine = struct {
             try self.workers.setState(id, .blocked, "podman executor requires a configured worker image");
             return;
         }
-        const runtime_result = if (std.mem.eql(u8, self.config.worker_runtime, "codex"))
+        const runtime_result = if (std.mem.eql(u8, self.config.worker_runtime, "opencode"))
+            try opencode.run(self.io, a, workspace, .{
+                .assignment_id = id,
+                .issue_number = issue.number,
+                .title = issue.title,
+                .body = issue.body,
+                .review_round = task.review_round,
+                .feedback = feedback,
+                .model = worker.model,
+                .reasoning = worker.reasoning,
+                .session_ref = asg.session_ref,
+                .timeout_seconds = self.config.worker_timeout_seconds,
+                .executor = if (std.mem.eql(u8, self.config.worker_executor, "podman")) .{
+                    .image = self.config.worker_image,
+                    .network = @import("executor.zig").NetworkPolicy.parse(self.config.worker_network) catch .none,
+                    .limits = .{
+                        .cpus = self.config.worker_cpus,
+                        .memory_mib = self.config.worker_memory_mib,
+                        .pids = self.config.worker_pids,
+                        .timeout_seconds = self.config.worker_timeout_seconds,
+                    },
+                } else null,
+            })
+        else if (std.mem.eql(u8, self.config.worker_runtime, "codex"))
             try codex.run(self.io, a, workspace, .{
                 .assignment_id = id,
                 .issue_number = issue.number,
