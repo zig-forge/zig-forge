@@ -71,6 +71,8 @@ pub const App = struct {
         try app.policy.startThread();
 
         app.engine = WorkerEngine.init(io, gpa, &app.store, &app.providers, &app.prs, &app.workers, &app.config, app.policy.socketPath(), app.exe_path);
+        // Recover interrupted work from durable state before serving requests.
+        app.engine.reconcileAll();
         return app;
     }
 

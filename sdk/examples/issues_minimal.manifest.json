@@ -1,0 +1,15 @@
+{
+  "manifest_version": 1,
+  "id": "example.issues-python",
+  "version": "0.1.0",
+  "protocol": { "major": 1, "minor": 0 },
+  "provides": [{ "capability": "workitems", "major": 1, "minor": 0 }],
+  "requires": ["kernel.repository@1"],
+  "entrypoint": "issues_minimal.py",
+  "transport": "unix-jsonrpc",
+  "permissions": ["repo.metadata.read", "workitems.own.read", "workitems.own.write"],
+  "subscriptions": [],
+  "data_schema": 1,
+  "description": "Language-independent SDK example provider written in Python.",
+  "ui": { "slots": ["repo.workitems", "issue.detail"] }
+}

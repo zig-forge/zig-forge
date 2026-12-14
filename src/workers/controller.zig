@@ -19,6 +19,7 @@ const rpc = @import("../infra/rpc.zig");
 const wi = @import("../contracts/workitems.zig");
 const fake = @import("runtime_fake.zig");
 const codex = @import("runtime_codex.zig");
+const faults = @import("../infra/faults.zig");
 
 const TurnMode = enum { initial, review_fix, clarification_answer };
 
@@ -107,6 +108,49 @@ pub const Engine = struct {
             std.log.err("worker turn {s} failed: {s}", .{ id, @errorName(err) });
             self.workers.setState(id, .blocked, @errorName(err)) catch {};
         };
+        self.drainQueue();
+    }
+
+    /// Startup reconciliation from authoritative state. Never creates new
+    /// unauthorized work: it only resumes queued work, attaches to effects that
+    /// actually happened, or blocks ambiguous state for a human.
+    pub fn reconcileAll(self: *Engine) void {
+        var arena = std.heap.ArenaAllocator.init(self.allocator);
+        defer arena.deinit();
+        const a = arena.allocator();
+        const list = self.workers.listAssignments(a) catch return;
+        for (list) |asg| {
+            switch (asg.state) {
+                .queued => {},
+                // `blocked` can be the residue of a crash after an effect was
+                // accepted; attach to the effect if it actually exists.
+                .blocked, .investigating, .implementing, .testing, .publishing => {
+                    if (asg.pr_id) |_| {
+                        self.workers.setState(asg.id, .waiting_review, "reconciled: pull request exists") catch {};
+                    } else if (self.prs.findByBranch(a, asg.repo_id, asg.branch_ref) catch null) |pr| {
+                        self.workers.setPublished(asg.id, pr.head_sha, pr.id, pr.number, asg.session_ref) catch {};
+                        self.workers.setState(asg.id, .waiting_review, "reconciled: attached to existing pull request") catch {};
+                    } else if (asg.turn_count == 0) {
+                        self.workers.setState(asg.id, .queued, "reconciled: interrupted before publication") catch {};
+                    } else {
+                        self.workers.setState(asg.id, .blocked, "interrupted during publication; manual retry required") catch {};
+                    }
+                },
+                .waiting_review => {
+                    if (asg.pr_id) |pr_id| {
+                        const pr = self.prs.getById(a, pr_id) catch null;
+                        if (pr) |p| {
+                            if (p.state == .merged) {
+                                self.workers.setState(asg.id, .completed, "reconciled: pull request merged") catch {};
+                            } else if (p.state == .closed) {
+                                self.workers.setState(asg.id, .cancelled, "reconciled: pull request closed unmerged") catch {};
+                            }
+                        }
+                    }
+                },
+                else => {},
+            }
+        }
         self.drainQueue();
     }
 
@@ -290,6 +334,10 @@ pub const Engine = struct {
             .clarified = mode == .clarification_answer,
         };
 
+        if (std.mem.eql(u8, self.config.worker_executor, "podman") and self.config.worker_image.len == 0) {
+            try self.workers.setState(id, .blocked, "podman executor requires a configured worker image");
+            return;
+        }
         const runtime_result = if (std.mem.eql(u8, self.config.worker_runtime, "codex"))
             try codex.run(self.io, a, workspace, .{
                 .assignment_id = id,
@@ -301,6 +349,17 @@ pub const Engine = struct {
                 .model = worker.model,
                 .reasoning = worker.reasoning,
                 .session_ref = asg.session_ref,
+                .timeout_seconds = self.config.worker_timeout_seconds,
+                .executor = if (std.mem.eql(u8, self.config.worker_executor, "podman")) codex.ExecutorConfig{
+                    .image = self.config.worker_image,
+                    .network = @import("executor.zig").NetworkPolicy.parse(self.config.worker_network) catch .none,
+                    .limits = .{
+                        .cpus = self.config.worker_cpus,
+                        .memory_mib = self.config.worker_memory_mib,
+                        .pids = self.config.worker_pids,
+                        .timeout_seconds = self.config.worker_timeout_seconds,
+                    },
+                } else null,
             })
         else
             try fake.run(self.io, a, workspace, task);
@@ -331,6 +390,13 @@ pub const Engine = struct {
             return;
         }
 
+        // Fence stale work: re-read canonical state immediately before publication.
+        const fresh = (try self.workers.getAssignment(a, id)) orelse return error.AssignmentMissing;
+        const fresh_worker = (try self.workers.getWorkerByPrincipal(a, fresh.principal_id)) orelse return error.WorkerMissing;
+        if (fresh.state == .cancelled or fresh.state == .failed or !fresh_worker.enabled) {
+            try self.workers.setState(id, .cancelled, "fenced before publication");
+            return;
+        }
         try self.workers.setState(id, .publishing, null);
         const commit_msg = try std.fmt.allocPrint(a, "{s}\\n\\nIssue: #{d}\\nWorker: {s}", .{ runtime_result.summary, issue.number, worker.name });
         const sha = try git.commitAll(self.io, a, workspace, commit_msg, worker.name, try std.fmt.allocPrint(a, "{s}@zigforge.local", .{worker.name}));
@@ -366,11 +432,18 @@ pub const Engine = struct {
             return;
         }
 
+        if (try self.prs.findByBranch(a, repo.id, asg.branch_ref)) |existing| {
+            // A previous attempt created the PR but crashed before recording it.
+            try self.workers.setPublished(id, sha, existing.id, existing.number, runtime_result.session_ref);
+            try self.workers.setState(id, .waiting_review, "recovered existing pull request");
+            return;
+        }
         const pr_number = try self.kernel.reserveNumber(repo.id);
         const pr_body = try std.fmt.allocPrint(a,
             "## Summary\\n{s}\\n\\n## Related issue\\nRefs #{d}\\n\\n## Verification\\n`{s}` exit {d}\\n\\n## Worker\\n{s}; assignment {s}; deterministic runtime: {s}\\n",
             .{ runtime_result.summary, issue.number, evidence.command, evidence.exit_code, worker.name, id, self.config.worker_runtime });
         const pr = try self.prs.create(a, repo.id, pr_number, worker.principal_id, issue.title, pr_body, asg.branch_ref, sha, repo.default_branch, asg.base_sha);
+        if (faults.hit(.after_pr_create)) return error.InjectedFaultAfterPrCreate;
         try self.prs.linkIssue(pr.id, issue.id, issue.number);
         try self.kernel.insertLocator(repo.id, pr_number, .pull_request, pr.id, "builtin.pullrequests");
         _ = try self.kernel.appendEvent("pull_request.created.v1", repo.id, "pull_request", pr.id, pr_number, worker.principal_id, "{}");

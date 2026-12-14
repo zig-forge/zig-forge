@@ -85,3 +85,64 @@ Observed results only. Commands run on Debian 13 (trixie), x86_64, 2026-12-14.
 - `bash scripts/demo.sh`: `DEMO PASSED` (full end-to-end).
 - `./build.sh build`: containerised musl dynamic build, exit 0.
 - `./build.sh image` + `podman run ... version`: runtime image works.
+
+## 2026-12-14 (second milestone)
+
+Committed the prototype as `43aed4a`, then continued.
+
+- **Baseline resolved (item 8):** `reference/UPSTREAM.lock` records the exact
+  Forgejo commit `764c11b4…` (`v18.0.0-dev-408`), the requested v15.0.13
+  baseline, and why it could not be fetched (no network assumed). Zig
+  toolchain hash prefix and Git versions are recorded there too.
+- **Component registry and manifests (items 4, 5):** strict manifest parser
+  (`src/kernel/manifest.zig`), `provider_instances` registry table,
+  `zigforge provider install|list|bind`, and `provider.hello` capability
+  negotiation before routing. Adding a component no longer requires a kernel
+  change.
+- **Language-independent SDK (item 4):** `sdk/protocol.md`, a Python provider
+  (`sdk/examples/issues_minimal.py`) and `sdk/conformance.py`. Conformance:
+  17/17 checks pass against each of `zigforge-issues`,
+  `zigforge-issues-alt` and the Python provider.
+- **Isolated execution (item 1):** rootless Podman executor with read-only
+  rootfs, dropped capabilities, no-new-privileges, keep-id, cgroup
+  CPU/memory/PID limits, explicit env allowlist, network policy and enforced
+  wall-clock timeout; wired into the Codex adapter and worker config.
+  `scripts/isolation_test.sh`: 9/9 (workspace mount, UID, network denied,
+  timeout, host secret/home/socket absent, read-only rootfs).
+- **Crash recovery and reconciliation (item 6):** startup reconciliation from
+  authoritative assignment/PR state, PR reuse by branch before creation,
+  fencing before publication, and one-shot fault injection
+  (`src/infra/faults.zig`) for a simulated lost response after PR creation.
+- **Benchmarks (item 9):** `scripts/bench.sh` with results in
+  `docs/benchmarks.md` (startup 61 ms; issue mutation p50 1.03 ms; list p50
+  3.05 ms; push 200×4 KiB 78 ms; clone 39 ms; kernel idle RSS ≈ 7.4 MiB).
+- **Resilience suite (item 7):** `scripts/resilience_test.sh` covers concurrent
+  pushes, provider crash/restart, interrupted publication with lost response,
+  restart reconciliation and unauthorized access.
+
+### Outstanding / deviations
+
+- Item 3 (extract PR and worker domains into separately executing providers)
+  is **not done**. They remain in-process providers with their own databases;
+  only WorkItems is externally replaceable. This is the next architectural
+  task (see ADR-0003).
+- Durable event delivery to external consumers (`events.deliver` with
+  checkpoints) is not implemented; recovery is state-based (ADR-0011).
+- Live Codex execution (W-25) remains BLOCKED: no credentials/budget were
+  provided, and the adapter enforces `ZIGFORGE_ALLOW_LIVE_CODEX=1`.
+- The requirements document (`docs/zig-forge-migration-spec.md`) is left
+  unchanged on purpose: it is the specification baseline, and implementation
+  status is tracked here, in `docs/compatibility.md` and in the ADRs.
+- **Observed suites at the end of this milestone:**
+  - `zig build test`: pass (11 unit tests include the Argon2id round-trip,
+    SQLite, stores, and Codex event-parsing fixture).
+  - `scripts/demo.sh`: DEMO PASSED (end-to-end, single process tree).
+  - `scripts/resilience_test.sh`: 10/10 (concurrent pushes, provider
+    crash/restart, lost response after PR creation, reconciliation, authz).
+  - `scripts/isolation_test.sh`: 9/9 (real rootless Podman).
+  - `sdk/conformance.py`: 17/17 checks for each of the two Zig providers and
+    the Python provider.
+- Bugs found and fixed by these tests: concurrent-push HTTP deadlock (request
+  body is now read fully before the Git backend starts), provider restart
+  panic after `kill()` (kill already reaps), provider outage mapping to 503,
+  and an assignment-reconciliation gap for crash residue.

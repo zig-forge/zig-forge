@@ -177,6 +177,17 @@ pub const Store = struct {
         return try fromRow(&st, a);
     }
 
+    pub fn findByBranch(self: *Store, a: std.mem.Allocator, repo_id: []const u8, head_ref: []const u8) !?PullRequest {
+        self.mutex.lock();
+        defer self.mutex.unlock();
+        var st = try self.db.prepare("SELECT " ++ cols ++ " FROM pull_requests WHERE repo_id = ?1 AND head_ref = ?2 ORDER BY number LIMIT 1");
+        defer st.finalize();
+        try st.bindText(1, repo_id);
+        try st.bindText(2, head_ref);
+        if (!try st.step()) return null;
+        return try fromRow(&st, a);
+    }
+
     pub fn list(self: *Store, a: std.mem.Allocator, repo_id: []const u8) ![]PullRequest {
         self.mutex.lock();
         defer self.mutex.unlock();

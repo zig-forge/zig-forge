@@ -12,6 +12,13 @@ pub const Config = struct {
     issues_alt_provider_exe: []const u8 = "zigforge-issues-alt",
     default_workitems_provider: []const u8 = "builtin.issues",
     worker_runtime: []const u8 = "fake",
+    worker_executor: []const u8 = "local",
+    worker_image: []const u8 = "",
+    worker_network: []const u8 = "none",
+    worker_timeout_seconds: u32 = 1800,
+    worker_cpus: f64 = 1,
+    worker_memory_mib: u32 = 1024,
+    worker_pids: u32 = 128,
     require_worker_isolation: bool = false,
 
     pub fn parse(init: std.process.Init) !Config {
@@ -39,6 +46,14 @@ pub const Config = struct {
                 cfg.default_workitems_provider = it.next() orelse return error.InvalidArgument;
             } else if (std.mem.eql(u8, arg, "--worker-runtime")) {
                 cfg.worker_runtime = it.next() orelse return error.InvalidArgument;
+            } else if (std.mem.eql(u8, arg, "--worker-executor")) {
+                cfg.worker_executor = it.next() orelse return error.InvalidArgument;
+            } else if (std.mem.eql(u8, arg, "--worker-image")) {
+                cfg.worker_image = it.next() orelse return error.InvalidArgument;
+            } else if (std.mem.eql(u8, arg, "--worker-network")) {
+                cfg.worker_network = it.next() orelse return error.InvalidArgument;
+            } else if (std.mem.eql(u8, arg, "--worker-timeout")) {
+                cfg.worker_timeout_seconds = try std.fmt.parseInt(u32, it.next() orelse return error.InvalidArgument, 10);
             } else if (std.mem.eql(u8, arg, "--require-worker-isolation")) {
                 cfg.require_worker_isolation = true;
             } else {

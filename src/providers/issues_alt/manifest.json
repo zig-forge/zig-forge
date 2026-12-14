@@ -1,0 +1,15 @@
+{
+  "manifest_version": 1,
+  "id": "example.issues-alt",
+  "version": "0.1.0",
+  "protocol": { "major": 1, "minor": 0 },
+  "provides": [{ "capability": "workitems", "major": 1, "minor": 0 }],
+  "requires": ["kernel.repository@1"],
+  "entrypoint": "zigforge-issues-alt",
+  "transport": "unix-jsonrpc",
+  "permissions": ["repo.metadata.read", "workitems.own.read", "workitems.own.write"],
+  "subscriptions": [],
+  "data_schema": 1,
+  "description": "Alternate issue provider: JSON documents plus an acceptance-criteria extension.",
+  "ui": { "slots": ["repo.workitems", "issue.detail"] }
+}
