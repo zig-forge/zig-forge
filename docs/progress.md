@@ -288,3 +288,29 @@ Committed the prototype as `43aed4a`, then continued.
 - Container deployment: `zigforge:dev` promoted to stable (`0.0.0.0:7878`)
   after staging and stable smoke tests passed. Git smart HTTP, providers and
   MCP were verified in the deployed container.
+
+## 2026-12-14 (final milestone: MCP identity, regressions, runtime backlog, live self-dev)
+
+- **MCP with the dedicated identity:** `chatgpt-mcp` token exercised against
+  the deployed stable instance: initialize (clientInfo `chatgpt-tunnel-sim`),
+  `tools/list` (25 tools), `issue_get`, `issue_edit` (revision 1→2) and
+  `repo_list`. Kernel audit rows confirm principal, tool, decision and calling
+  application. The OpenAI Secure MCP Tunnel transport itself is **not
+  verified**: no tunnel client or OpenAI credentials are installed on this
+  host. Configuration procedure is in `docs/mcp.md`.
+- **Regression suites on the final build:** `zig build test` pass;
+  `scripts/demo.sh` DEMO PASSED; `scripts/resilience_test.sh` 15/15;
+  `scripts/isolation_test.sh` 9/9; SDK conformance 17/17 for each of the two
+  Zig providers and the Python provider. Git smart HTTP clone/push verified
+  through the deployed container (self-hosted push).
+- **Runtime backlog created in the self-hosted tracker:** #18 Agent Runtime API
+  v1, #19 independent containerized runtime wrappers, #20 OCI image-based
+  runtime registration (local Podman store first; registry not implemented),
+  #21 runtime capability discovery (models/reasoning), #22 removal of
+  harness-specific CLI logic from the forge.
+- **Live self-development:** issue in `admin/zigforge-dev` assigned to `atlas`
+  (OpenCode/SubQ free capacity) → the worker added duplicate-capability
+  rejection plus a regression test to `src/kernel/manifest.zig` → PR #2 →
+  changes requested (add an explanatory comment) → same session/PR resumed
+  (`544fc2f`→`e1fed5f`) → human approval → merged `23a2a2f`. Only
+  `opencode/subq-savant-1.4-free` was used; no paid capacity.
